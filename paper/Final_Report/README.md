@@ -1,8 +1,8 @@
-# Final report
+# Final report — archived draft
 
-The entry point is `main.tex`. Compile with LuaLaTeX and BibTeX. The same sources work on Overleaf and in the local Docker environment.
+This folder preserves the earlier draft for reference. Use the [II2202_Final_Report repository](https://github.com/EccirilloM/II2202_Final_Report) or its dedicated Overleaf project to read and edit the current report. In the course workspace, `II2202_Final_Report/` sits alongside `RMSW-Project/`.
 
-## Local preview in VS Code
+## Preview this archived draft in VS Code
 
 1. Start Docker Desktop in Linux container mode. In VS Code with **Dev Containers** installed, open **this folder** (`paper/Final_Report`) as the workspace.
 2. Press `Ctrl+Shift+P` and run **Dev Containers: Reopen in Container**. The first time, VS Code builds the image, installs LaTeX Workshop inside the container and compiles `main.tex`. Wait for `build/main.pdf` to appear.

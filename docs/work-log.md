@@ -2,6 +2,11 @@
 
 Record completed work, actual checks, evidence locations and remaining limits here. Entries describe work done; proposed research changes belong in a separate decision record until implemented and evaluated.
 
+## 30 November 2026 - Identify the active final report
+
+Marked the earlier draft in `paper/Final_Report/README.md` as archived and linked
+the active report repository after checking the sibling checkout's Git remote.
+
 ## 30 November 2026 - Organize project documentation
 
 The root README now provides the public dashboard, quick start and repository map.
