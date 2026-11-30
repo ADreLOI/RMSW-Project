@@ -3,7 +3,7 @@
 Run from the repository root with Node and the project's Python dependencies installed:
 
 ```powershell
-node docs/validation/headless-replay-qa.cjs --python python --output docs/validation/headless-replay-qa.json
+node code/webapp/tests/headless-replay-qa.cjs --python python
 ```
 
 The exact command used for the retained 23 October 2026 result was:

@@ -1,27 +1,18 @@
-# Documentation index
+# Documentation
 
-Start with the PDF if you are catching up: **[aggiornamento-per-ettore-2026-10-27.pdf](aggiornamento-per-ettore-2026-10-27.pdf)** (Italian) summarises the design, results, extension, sources, dashboard, report changes and open tasks as of 27 October 2026.
+| I want to… | Open |
+| --- | --- |
+| Understand the simulator, relay, dashboard and replay data flow | [Architecture](architecture.md) |
+| Start the lab, connect a PC engine or publish the dashboard | [Deployment and operation](deployment.md) |
+| Use the dashboard and understand its controls and metrics | [Dashboard guide](dashboard-guide.md) |
+| Find the code implementing a research-plan requirement | [Plan to code](plan-to-code.md) |
+| Interpret the frozen study or its computational cost metrics | [Results and limits](results-and-review.md) · [Operation counts](operation-counts.md) |
+| Resume development or check what was verified on a particular date | [Agent handoff](agent-handoff.md) · [Work log](work-log.md) |
 
-## Current
+The [simulator README](../code/simulator/README.md) contains reproduction commands. The [project README](../README.md) gives a first-time visitor the dashboard link and quick start.
 
-| Document | What it is for |
-|---|---|
-| [work-log.md](work-log.md) | What was done and actually verified, by date |
-| [milestones-status-2026-10-27.md](milestones-status-2026-10-27.md) | Plan objectives O1–O4, milestones and per-author tasks |
-| [literature-and-code-2026-10-27.md](literature-and-code-2026-10-27.md) | Verified papers, repositories and licences |
-| [dashboard-guide.md](dashboard-guide.md) | How to run the lab, every view, metric definitions |
-| [agent-handoff.md](agent-handoff.md) | Architecture, findings and context for the next session or tool |
-| [plan-to-code.md](plan-to-code.md) | Where each research-plan element lives in the code |
-| [architecture.md](architecture.md) | Modules, event/replay boundary, dashboard API |
-| [operation-counts.md](operation-counts.md) | Accounting conventions for counted work |
-| [results-and-review.md](results-and-review.md) | Core results and review limits |
-| [scientific-audit-2026-10-23.md](scientific-audit-2026-10-23.md) | Independent audit of the core evidence |
-| [provenance.md](provenance.md) | Sources and preservation |
-| [ai-assistance.md](ai-assistance.md) | Record of AI assistance |
-| [validation/](validation/) | QA records, reproduction checks and screenshots (`redesign-v2-*` are current) |
+## Past checks and project history
 
-## Reference and history
+The [archive](archive/README.md) holds dated project updates and earlier designs. Its [validation records](archive/validation/README.md) document particular runs. For example, the [full reproduction record](archive/validation/full-reproduction.json) reports how many mission results matched, and the [exported map](archive/validation/map-export.png) shows the file produced during a dashboard download check.
 
-- [literature-and-code-candidates.md](literature-and-code-candidates.md): Ettore's 14 September candidate list, kept unchanged; superseded for planning by the 27 October matrix.
-- [section-2-worksheet.md](section-2-worksheet.md): September worksheet for Section 2.
-- [archive/](archive/): superseded notes (the 24 October first-run walkthrough, now replaced by the dashboard's Guide and tour; the 27 October redesign note, now in the PDF, guide and work log) and the first-round redesign screenshots.
+Checks you can run today live with the [simulator tests](../code/simulator/tests/) and [webapp tests](../code/webapp/tests/). The [images folder](images/) holds illustrations used by the current documentation.

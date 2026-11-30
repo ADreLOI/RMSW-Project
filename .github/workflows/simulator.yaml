@@ -1,9 +1,9 @@
 name: Simulator checks and publication
 on:
   push:
-    branches: [main, dev, 'dev-code**']
+    branches: [main, dev, 'dev-**']
   pull_request:
-    branches: [main, dev, 'dev-code**']
+    branches: [main, dev, 'dev-**']
 
 permissions:
   contents: read
@@ -14,8 +14,7 @@ concurrency:
 
 jobs:
   tests:
-    name: Simulator tests and five reference missions
-    if: github.event_name != 'pull_request' || github.head_ref != 'dev-paper'
+    name: Automated tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,11 +29,54 @@ jobs:
         run: python -m unittest discover -s code/webapp/tests -v
       - name: Browser connection transport
         run: node --test code/webapp/tests/connection.test.cjs
-      - name: Tests, paired simulation, figures and evidence archive
-        run: python -m usv_sim.workflow --preset smoke --output code/simulator/results/ci-smoke
+      - name: Simulator unit and integration tests
+        working-directory: code/simulator
+        run: python -m unittest discover -s tests -v
+      - name: Reconstruct retained example trace
+        run: python -c "from usv_sim.analysis import reconstruct; result, _ = reconstruct('code/simulator/examples/trend-seed1000-slowdown-L5.jsonl.gz'); assert result['complete']"
+
+  smoke:
+    name: Five reference missions and verification
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e './code[deploy]'
+      - name: Simulate, reconstruct logs and package results
+        # The preceding tests job runs the suite; local workflows still run it by default.
+        run: python -m usv_sim.workflow --preset smoke --skip-tests --output code/simulator/results/ci-smoke
       - name: Compare deterministic scientific results with retained evidence
         run: python -m usv_sim.verify code/simulator/results/ci-smoke --reference code/simulator/results/core
-      - run: python -c "from usv_sim.analysis import reconstruct; result, _ = reconstruct('code/simulator/examples/trend-seed1000-slowdown-L5.jsonl.gz'); assert result['complete']"
+      - name: Retain simulation evidence, including diagnostics on failure
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paired-smoke-evidence
+          path: code/simulator/results/ci-smoke/evidence.zip
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+  build_site:
+    name: Build dashboard site
+    needs: smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e './code[deploy]'
+      - name: Download evidence from this workflow run
+        uses: actions/download-artifact@v8
+        with:
+          name: paired-smoke-evidence
+          path: .ci-evidence
+      - name: Extract simulation bundle
+        run: python -m zipfile -e .ci-evidence/evidence.zip code/simulator/results/ci-smoke
       - name: Build public site from verified evidence
         env:
           LAB_RELAY_URL: ${{ vars.LAB_RELAY_URL }}
@@ -43,19 +85,10 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: .pages-artifact
-      - name: Retain reproducible evidence and test logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: paired-smoke-evidence
-          path: code/simulator/results/ci-smoke/evidence.zip
-          retention-days: 14
-          compression-level: 0
-          if-no-files-found: warn
 
   pages:
     name: Publish GitHub Pages
-    needs: tests
+    needs: build_site
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -72,7 +105,7 @@ jobs:
 
   relay:
     name: Request Render deploy of the tested commit
-    needs: tests
+    needs: build_site
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:

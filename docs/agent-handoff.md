@@ -2,6 +2,14 @@
 
 ## Objective and current state
 
+As of 2026-11-30, work is on `dev-ettore`. The operator reports the paper and
+presentation integration published; the final report is now maintained outside
+this repository. The current uncommitted CI change separates tests, five reference
+missions, site preparation, Pages publication and Render deployment request.
+Push/PR target filters cover `main`, `dev`, `dev-**` with no source exclusions.
+See the latest work-log entry for validation; this change has not been pushed.
+Older integration notes below are historical, not the current branch state.
+
 Andrea Lo Iacono and Ettore Mugisha Cirillo are studying whether short-horizon radio prediction improves two-boat coverage under intermittent communication. The redefined research plan is the authority. The repository now separates paper and code, implements all five configurations, retains a completed 900-run evaluation following a separate 300-run pilot, and provides a local visual research dashboard with experiment automation and evidence bundles.
 
 Start with the root `AGENTS.md`; it contains scientific invariants, preservation rules and commands. Read `dashboard-guide.md` to operate the application and `architecture.md` before editing it. `work-log.md` records completed work and validation, including the earlier report setup.
@@ -39,11 +47,11 @@ The split deployment adds `Manage-Lab.cmd`, `compose.yaml`, `webapp.relay` and `
 | Current frozen evidence | `code/simulator/results/core/` |
 | New run history | `code/simulator/results/lab/` (ignored bulk outputs) |
 | Publication report | `paper/Final_Report/main.tex`, modular sections and `generated/` |
-| Validation record | `work-log.md`, `docs/validation/` |
+| Validation record | `work-log.md`, `docs/archive/validation/` |
 
 The event stream is the authority for replay. New schema-2 logs record exact task/motion state each second and at termination. Radio and forecasts remain 10 s samples. Post-exchange state supersedes its pre-exchange tick at the same time. Legacy logs retain sampled task state and unavailable terminal queues; the dashboard never invents these. Numbered markers, model x/y axes, sample ages, local knowledge panels and a causal forecast inspector make the observer's information distinct from a boat's available information. No decorative bathymetry or inferred vessel yaw is shown.
 
-The fidelity audit is in `scientific-audit-2026-10-23.md`. Explicit reconstruction checks survive `python -O`, and analysis verifies the exact frozen matrix and design hash. All 900 original raw hashes remain unchanged. The integrated workflow `results/lab/20261023T203550-5f2c5b0a/` passed 32 tests, reconstructed 900 new schema-2 logs and matched every scientific record against core exactly, excluding host CPU/wall timing. Its 950 inventoried files passed integrity verification. Browser evidence and retained headless checks are under `validation/`.
+The fidelity audit is in `archive/scientific-audit-2026-10-23.md`. Explicit reconstruction checks survive `python -O`, and analysis verifies the exact frozen matrix and design hash. All 900 original raw hashes remain unchanged. The integrated workflow `results/lab/20261023T203550-5f2c5b0a/` passed 32 tests, reconstructed 900 new schema-2 logs and matched every scientific record against core exactly, excluding host CPU/wall timing. Its 950 inventoried files passed integrity verification. Browser evidence and retained headless checks are under `archive/validation/`.
 
 The browser is buildless and local. Python's standard-library HTTP server runs a serial fixed-action queue and uses validated requests, loopback binding, Host/origin/token checks and allowlisted exports. It is not intended for public hosting. Presentation mode is a five-scene interactive browser presentation, not a PowerPoint artifact. Bulk raw logs are ignored by Git; a fresh clone can inspect the included S4-T example and regenerate all other traces.
 
@@ -82,7 +90,7 @@ All 180 S2 runs stopped moving between 265 and 520 s, before the earliest slowdo
 
 ## Update 27 October 2026: extension study E1–E3
 
-A separately frozen extension lives in `code/simulator/results/extension/`, with design `extension-design.json` and seeds 2000–2029. Its purpose is to address the meeting's requests and the S2 stall without touching the core. Read `literature-and-code-2026-10-27.md` for verified sources and `milestones-status-2026-10-27.md` for plan-versus-status and per-author tasks. Key interpretation: with a common rendezvous rule, prediction beats reactive by 7–10% but never beats the always-long queue, even with a fade oracle. Predictor computation is negligible next to radio traffic. The synthetic map RMSE separates stalled coordination (2.5 m) from completed missions (about 0.34 m). Run it with `python -m usv_sim.extension all --output <fresh dir>`. The dashboard does not yet display extension policies.
+A separately frozen extension lives in `code/simulator/results/extension/`, with design `extension-design.json` and seeds 2000–2029. Its purpose is to address the meeting's requests and the S2 stall without touching the core. Read `archive/literature-and-code-2026-10-27.md` for verified sources and `archive/milestones-status-2026-10-27.md` for plan-versus-status and per-author tasks. Key interpretation: with a common rendezvous rule, prediction beats reactive by 7–10% but never beats the always-long queue, even with a fade oracle. Predictor computation is negligible next to radio traffic. The synthetic map RMSE separates stalled coordination (2.5 m) from completed missions (about 0.34 m). Run it with `python -m usv_sim.extension all --output <fresh dir>`. The dashboard does not yet display extension policies.
 
 ## 25 November integration
 

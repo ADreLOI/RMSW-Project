@@ -80,7 +80,7 @@ def run_bundle(destination, request, design_path, progress=lambda message, done,
 
 
 def pipeline(destination, preset="smoke", workers=2, benchmark=False, progress=lambda *args: None,
-             design_path=None, request_data=None):
+             design_path=None, request_data=None, *, run_tests=True):
     destination = Path(destination)
     design_path = Path(design_path or SIMULATION / "results" / "core" / "frozen-design.json")
     design = load_design(design_path)
@@ -104,7 +104,11 @@ def pipeline(destination, preset="smoke", workers=2, benchmark=False, progress=l
             raise RuntimeError(f"{name} failed; see {destination / (name + '.log')}")
 
     try:
-        command("tests", ["-m", "unittest", "discover", "-s", "tests", "-v"])
+        if run_tests:
+            command("tests", ["-m", "unittest", "discover", "-s", "tests", "-v"])
+        else:
+            steps.append({"name": "tests", "status": "skipped",
+                          "reason": "Tests delegated to a preceding CI job (--skip-tests); not executed in this bundle."})
         if preset == "full":
             command("evaluate", ["-m", "usv_sim.experiment", "evaluate", "--output", str(destination), "--workers", str(workers)])
             command("analyze", ["-m", "usv_sim.analysis", "--input", str(destination), "--paper", str(destination / "figures")])
@@ -135,6 +139,8 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--benchmark", action="store_true", help="Windows isolated RAM procedure; adds host timing")
+    parser.add_argument("--skip-tests", action="store_true",
+                        help="Do not repeat tests already run in a preceding CI job; record them as skipped in this bundle")
     args = parser.parse_args()
     if not 1 <= args.workers <= 8:
         parser.error("workers must be 1..8")
@@ -153,7 +159,8 @@ def main():
         print(f"{done}/{total} {message}", flush=True)
     progress("Starting workflow", 0, 1)
     try:
-        pipeline(destination, args.preset, args.workers, args.benchmark, progress, args.design, request_data)
+        pipeline(destination, args.preset, args.workers, args.benchmark, progress, args.design, request_data,
+                 run_tests=not args.skip_tests)
     except Exception as error:
         record.update(status="failed", message=str(error), finished_utc=utc_now())
         dump(destination / "job.json", record)

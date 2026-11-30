@@ -1,4 +1,6 @@
-# Visual-lab validation · 23 October 2026
+# Archived validation records
+
+These October 2026 records describe specific checks of the simulation, browser and report. JSON files record outcomes, screenshots show what was inspected, and map/forecast exports are actual downloaded files. The [current replay check](../../../code/webapp/tests/headless-replay-qa.cjs) and the [README illustration](../../images/dashboard-guide.png) now live outside the archive.
 
 ## Fidelity and report revision, 23–24 October
 
@@ -6,7 +8,7 @@
 |---|---|---|
 | Scientific audit | `scientific-audit.json`, `../scientific-audit-2026-10-23.md` | 32 tests; all 900 original logs/hashes verified; 30 new scientific records matched before full integration |
 | Final integrated workflow | `full-reproduction-evening.json`; local `results/lab/20261023T203550-5f2c5b0a/` | 32 tests; 900 schema-2 logs reconstructed; 950 hashes and all 900 scientific records match |
-| Retained render checks | `headless-replay-qa.{cjs,json,md}` | 72 real legacy/new trace render combinations; mocks, not browser verification |
+| Retained render checks | `headless-replay-qa.{json,md}` | 72 real legacy/new trace render combinations; mocks, not browser verification |
 | Actual desktop browser | `browser-study-evening.json`, `dashboard-*-evening.png` | All six condition values match core; exact task state, causal forecast, local knowledge, endpoints and presentation checked |
 | Actual downloads | `map-export-evening.png`, `forecast-export-evening.svg` | PNG map and SVG causal-forecast downloads succeeded |
 | Live Overleaf and PDF | `report-20261024.json`, `overleaf-draft-20261024.png` | Zero errors/warnings/overfull boxes; 17 A4 pages, nine body pages; 25 active files match; six tables regenerate; three GitHub links |

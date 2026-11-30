@@ -2,6 +2,45 @@
 
 Record completed work, actual checks, evidence locations and remaining limits here. Entries describe work done; proposed research changes belong in a separate decision record until implemented and evaluated.
 
+## 30 November 2026 - Organize project documentation
+
+The root README now provides the public dashboard, quick start and repository map.
+The docs index points to operating guides and scientific references. Dated updates,
+report notes and past check outputs have moved to docs/archive. Paths in earlier
+log entries refer to their locations at the time. The README illustration is in
+docs/images and the runnable replay check is in code/webapp/tests.
+
+Checked relative Markdown links from the project README, docs, simulator README
+and agent instructions. Accounted for every previously tracked documentation
+file and compared the moved data and images with the Git originals. The relocated
+headless replay check passed for six traces, three knowledge layers and four times.
+
+## 2026-11-30 — Separate CI responsibilities and include all dev branches
+
+On `dev-ettore`, separated the workflow into automated tests, five reference
+missions with scientific verification, static-site preparation, Pages publication
+and Render deployment request. The latter two still require a successful site
+build and a push to main. Push and PR target filters now include main, dev and
+dev-**; removed the dev-paper source exclusion. Updated branch and deployment
+documentation to match the operator's code-only development workflow.
+
+Added an explicit --skip-tests option for CI to avoid repeating the preceding
+job's suite. Bundles honestly record tests as skipped; ordinary local workflows
+retain their default test gate. The site job downloads this run's evidence ZIP
+and extracts it before building. Failed runs still attempt diagnostic upload,
+with a missing archive treated as an error rather than silently passed.
+
+Validation: two new failure-gate tests passed (default test failure prevents
+simulation; delegated tests do not hide simulation failure; both preserve a
+diagnostic archive). Executed all five smoke missions locally, reconstructed
+their raw logs and verified 76 file hashes plus exact scientific agreement with
+the retained core, excluding host timing. Extracted the ZIP into a fresh ignored
+directory and successfully built 120 public endpoints from that extracted bundle.
+Outputs are under results/lab/ci-split-20261130, results/lab/ci-split-extracted-20261130
+and .pages-artifact/ci-split-20261130. No frozen results were changed.
+The complete hosted Actions run and deployment require a future push; no commit,
+push or live deployment was performed for this change.
+
 ## 26 November 2026 - integrate final report into main
 
 - Merged `dev-paper` (`ad681a4`) into main after the seminar merge (`040f92a`), as requested. Resolved the work-log rename/content conflict by retaining both the seminar and final-report revision entries. Preserved main's corrected simulator paths and launcher commands in the appendices. No simulator, dashboard or deployment code changed in this merge; no push was performed.

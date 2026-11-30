@@ -1326,7 +1326,7 @@ function studyFacts() {
 
 /* ---------- presentation: one deck per scheduled event ---------- */
 // Research-plan Section 3.1 milestones (provisional internal targets) and the meetings
-// that own a deck. `status` records the evidence state from docs/milestones-status-*.md
+// that own a deck. `status` records the evidence state from docs/archive/milestones-status-*.md
 // ("done" = the artifact exists and its checks pass, not that both authors reviewed it).
 const SCHEDULE = [
   { id: "plan", from: "2026-10-01", to: "2026-10-01", lead: "both", status: "done" },

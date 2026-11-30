@@ -9,7 +9,7 @@ const vm = require("node:vm");
 const cp = require("node:child_process");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const repo = path.resolve(__dirname, "../..");
+const repo = path.resolve(__dirname, "../../..");
 const web = path.join(repo, "code/webapp/static");
 const option = (name, fallback) => {
   const index = process.argv.indexOf(name);
@@ -212,7 +212,7 @@ const report = {
   limits:
     "DOM/canvas mocks check render logic and markup only. They do not verify browser painting, layout, downloads, network APIs, or interactive event dispatch. Browser QA is separate.",
   command:
-    "node docs/validation/headless-replay-qa.cjs --python python --output docs/validation/headless-replay-qa.json",
+    "node code/webapp/tests/headless-replay-qa.cjs --python python",
 };
 const output = option("--output");
 if (output)

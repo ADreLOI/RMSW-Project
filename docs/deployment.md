@@ -112,9 +112,29 @@ running; `engine_connected: false` is expected until a PC connects.
 4. Keep native Render auto-deploy disabled if offered: GitHub Actions requests
    deployment after its checks, specifying the tested commit SHA.
 
-`simulator.yaml` runs on push/PR to main, dev and dev-code**. It tests the
-scientific implementation and remote transport, executes five reference missions,
-verifies their evidence, builds the static site and uploads its artifact.
+`simulator.yaml` runs on pushes to `main`, `dev` and all branches starting with
+`dev-` (glob `dev-**`, also covering names containing slashes). Pull requests use
+the same filter on their target branch; no source branch is excluded.
+
+| Job | Responsibility | Requires |
+| --- | --- | --- |
+| Automated tests | Relay/engine integration, browser transport, simulator tests and retained example reconstruction | Checkout |
+| Five reference missions and verification | Simulate five policies, reconstruct raw logs, export figures, package evidence and compare scientific results with frozen core | Tests pass |
+| Build dashboard site | Download the evidence ZIP from this run, verify it and generate/upload the Pages site | Reference missions pass |
+| Publish GitHub Pages | Publish the prepared site | Site build passes; push to main |
+| Request Render deploy of the tested commit | Ask Render to deploy this exact commit | Site build passes; push to main |
+
+An artifact is an output file/archive stored with a GitHub Actions run. Here,
+`paired-smoke-evidence` contains `evidence.zip`: raw simulation logs, parameters,
+metrics, figures, source snapshot, provenance, verification records and file
+hashes. It is retained for 14 days and passed to the site-building job. Upload
+is attempted even on failure to preserve available diagnostics; an incomplete
+bundle never authorizes publication. Test output belongs to the preceding test
+job's logs: CI uses `--skip-tests` and records that delegation in `pipeline.json`.
+Local workflows still run tests by default. The second artifact, `github-pages`,
+contains the generated static site consumed by the Pages publication job.
+Artifact expiry does not delete the deployed website or repository files.
+
 Only a successful **push to main** publishes Pages and requests a Render deploy.
 PRs and development branches never publish. The Render job confirms that Render
 accepted the request, not that its asynchronous build is already live. The
