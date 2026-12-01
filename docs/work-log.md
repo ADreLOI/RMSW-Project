@@ -356,3 +356,33 @@ Validation:
 
 Actual browser layout/interactions and network integration remain to be checked
 in an unrestricted environment and GitHub Actions before merging to main.
+
+
+## 1 December 2026: post-hoc memory and communication-energy projection
+
+Requested at the tutor meeting of 27 November 2026 (notes in the project folder,
+`notes/meeting-tutor-2026-11-27-*.md`); Andrea chose the post-hoc option without
+new experiments.
+
+Changes:
+- `usv_sim/resources.py`, `usv_sim/charts/resources_figures.py`,
+  `tests/test_resources.py`; bundle `results/posthoc/memory-energy-2026-12-01/`.
+  The module re-executes the 900 frozen missions with unchanged simulator code,
+  replacing the event log in-process with a recorder of queue lengths and batch
+  sizes, and projects communication energy from the public Digi XBee-PRO 900HP
+  modem datasheet (200 kbps, 140/60 mA at 9 V) under two bounds.
+- Report: one paragraph in Results 3.3, new Appendix "Memory and
+  communication-energy projection" with table and figure, bib entry `digi900hp`.
+
+Validation:
+- All 900 re-executed runs matched 17 scientific fields of `results/core/runs.json`
+  exactly (checked in code; the run aborts otherwise).
+- `tests.test_resources` (4) passed; `test_simulator`, `test_linkloss`,
+  `test_critical`, `test_extension` (45) passed on Linux, Python 3.13.
+  Dashboard tests were not run.
+- The report was NOT compiled: no LaTeX in this environment. Page count and
+  layout must be checked on Overleaf; the Results paragraph adds about four lines
+  to a body that was already at the page limit.
+
+Limits: energy is a projection, not a measurement; headers, retries, wake-up,
+transmit-power control and propulsion are excluded.
