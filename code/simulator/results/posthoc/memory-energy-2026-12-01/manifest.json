@@ -1,0 +1,37 @@
+{
+  "kind": "post-hoc analysis and assumption-based energy projection; not part of the pre-specified core evaluation",
+  "requested": "tutor meeting, 27 November 2026",
+  "inputs_sha256": {
+    "runs.json": "9d49796daef544cfa3cf052361f8835822323639ce9c540d75d9bc812efafe3a",
+    "frozen-design.json": "21c119d917778511fbe91b327cbbbbee184d1d92e99ccf62d80b8b645619d44d"
+  },
+  "reexecution": "900 frozen missions re-executed; fields ['complete', 'stop_s', 'completion_s', 'restricted_s', 'coverage', 'observations', 'redundant', 'distance_m', 'idle_s', 'attempted_messages', 'delivered_messages', 'attempted_bytes', 'delivered_bytes', 'budget_failures', 'reservations', 'link_availability', 'distance_failures'] matched runs.json exactly",
+  "radio": {
+    "name": "Digi XBee-PRO 900HP RF modem (XM-M92), public datasheet",
+    "source": "https://hub.digi.com/dp/path=/marketing/asset/ds_xbeepro_900hp_rfmodem",
+    "rate_bps": 200000,
+    "supply_v": 9.0,
+    "tx_a": 0.14,
+    "rx_a": 0.06,
+    "tx_dbm_max": 24,
+    "tx_w": 1.2600000000000002,
+    "rx_w": 0.54
+  },
+  "excluded": [
+    "lower-layer headers and preambles",
+    "retransmissions",
+    "radio wake-up (reported per ms of guard)",
+    "propulsion, sensing and computation energy",
+    "transmit-power control"
+  ],
+  "reference_sram_bytes": 196608,
+  "outputs": [
+    "condition-summary.csv",
+    "fig-memory-energy.pdf",
+    "fig-memory-energy.png",
+    "paired-vs-s3.csv",
+    "per-run.csv",
+    "policy-summary.csv",
+    "report-table.tex"
+  ]
+}

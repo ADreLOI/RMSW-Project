@@ -82,6 +82,22 @@ On one balanced, fade-free route, we introduced a single blackout at varying sta
 \begin{figure}[htbp]\centering\includegraphics[width=\linewidth]{generated/posthoc/fig-blackout-map.pdf}
 \caption{Effect of one link blackout on the fade-free balanced mission, by start time and duration (new diagnostic runs). The mission completes at $1425$ s without blackouts.}\label{fig:blackout}\end{figure}
 
+\section{Memory and communication-energy projection}\label{app:memory-energy}
+This analysis was requested at the tutor review of 27 November 2026 and is not part of the pre-specified plan, which excludes joule figures from the core analysis. It re-executed the 900 frozen missions, reproduced every scientific record in \path{runs.json} exactly, and recorded two quantities the frozen summaries omit: the reserved queue of each boat every second (excluding the executing task) and the size of every transmitted batch. Outputs and the command are in \path{code/simulator/results/posthoc/memory-energy-2026-12-01/}.
+
+\paragraph{Memory.} A cell of the $20\times12$ grid fits in one byte, so the 12-cell queue occupies at most 12 B per boat and the coverage record 30 B as a bit set. The largest serialized batch was 711 B (S3), against the 8192 B budget and 192 KiB of SRAM on the Cortex-M4F assumed in Appendix~\ref{app:extension}. S4-T and S4-P reached the same 12-cell peak as S3 but used about half of it on average (Table~\ref{tab:memory-energy}); the memory that must be provisioned is therefore identical.
+
+\paragraph{Energy.} Airtime is attempted payload bits divided by the 200 kbps RF rate of the Digi XBee-PRO 900HP modem, whose datasheet gives 140 mA transmit and 60 mA receive current at 9 V ($1.26$ W and $0.54$ W) \cite{digi900hp}. The airtime-only bound powers the sending radio at transmit and the other at receive power only while a payload is on the air. It excludes headers, preambles, retries and wake-up, and is a lower bound. The listening regime keeps both receivers on until the mission stops. A wake-up guard of $g$ ms per boat and exchange adds $2\cdot0.54\,\mathrm{W}\cdot g$ per opportunity, about $0.16$ J per millisecond of guard over a completed mission. S1 needs no radio. Only the power and rate figures come from the datasheet; the synthetic link model is not calibrated to this radio, and propulsion, sensing and computation are excluded.
+
+Paired over finishing seeds, S4-T minus S3 was $-0.61$ J ($-9.2\%$) airtime-only and $+19.6$ J ($+1.2\%$) listening; S4-P minus S3 was $-0.68$ J and $+23.6$ J. Because one second of listening costs $1.08$ J for both boats, the byte saving of S4 is cancelled once a mission lasts about $0.6$ s longer. Stalled missions keep listening to the cutoff, about $7.8$ kJ each. Communication energy therefore follows mission duration and radio duty cycle rather than message volume.
+
+\begin{table}[htbp]\centering\small
+\caption{Reserved queue, peak batch and projected communication energy (both boats) per policy. Means over completed missions; $^\ast$S2 completed none, so its row uses all 180 runs. Cells exclude the executing task. Energy is an assumption-based projection, not a measurement.}\label{tab:memory-energy}
+\input{generated/posthoc/memory-energy-table}
+\end{table}
+\begin{figure}[htbp]\centering\includegraphics[width=\linewidth]{generated/posthoc/fig-memory-energy.pdf}
+\caption{Completed missions: mean reserved cells per boat (dashed: 12-cell capacity), airtime-only and always-listening communication energy projected from the radio datasheet.}\label{fig:memory-energy}\end{figure}
+
 \clearpage
 \section{Reproduction and provenance}\label{app:reproduce}
 The repository separates paper sources from implementation. The reviewed research-plan snapshot is retained under \path{paper/research-plan/} and the assigned template under \path{paper/professor-template-2026/}. The active report compiles from \path{paper/Final_Report/main.tex} using LuaLaTeX and BibTeX. Source Sans, 11-point body text, one-inch margins and the professor's required headings are preserved. GitHub author icons and the boxed repository link follow the established research-plan style.

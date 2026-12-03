@@ -85,9 +85,12 @@ On Windows, keep the virtual environment on a short path (for example `%USERPROF
 ## Post-hoc analyses
 
 The retained analyses from Andrea are in `results/posthoc/link-loss-2026-11-12/`
-and `results/posthoc/critical-window-2026-11-24/`, with tables, figures, definitions
+, `results/posthoc/critical-window-2026-11-24/` and
+`results/posthoc/memory-energy-2026-12-01/` (queue memory and an assumption-based
+communication-energy projection), with tables, figures, definitions
 and input hashes. These are post-evaluation diagnostics, separate from the frozen
-900-run study. Computational modules: `usv_sim/linkloss.py` and `usv_sim/critical.py`;
+900-run study. Computational modules: `usv_sim/linkloss.py`, `usv_sim/critical.py` and
+`usv_sim/resources.py`;
 figure code: `usv_sim/charts/`.
 
 From this directory, reproduce into fresh lab directories (replace the example
@@ -96,6 +99,7 @@ names for each run):
 ```text
 python -m usv_sim.linkloss --output results/lab/link-loss-new
 python -m usv_sim.critical --output results/lab/critical-window-new
+python -m usv_sim.resources --output results/lab/memory-energy-new
 ```
 
 With Docker services started through menu option 3, the same commands work from
