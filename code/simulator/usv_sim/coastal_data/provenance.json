@@ -1,0 +1,21 @@
+{
+  "sha256": {
+    "coastal.tif": "8b5aa18ddea734ed1795245ea9261e26e0159032262be3a200d2c2f9aa77f6b5",
+    "tide.json": "a92ca97dccf07da28aff362797057f579ef93fa4776a0739e4b583bb050ad7a1",
+    "SLL-3425.csv": "fcde309787109127063b011769b8eaece1c584fa3b1444582eb0b721a0a8877e",
+    "ACT1376.json": "93964909fc1c01cd6fb8ade7ceee841540e68fbf2312b76fa40e778e0899f06f",
+    "ACT1381.json": "092001b89db6c6e12b17a8df3e2d0c9f4bc0cb2055a65e534cf97536ccb76ad2",
+    "ACT1286.json": "d47c2078d1f01c10abe6f8b31d75e3e6511974f89abfd480ef0eb8d556a89765",
+    "ACT1291.json": "29e744691fd040f8537903945ec07fd62ac74a20706d1e68a75321df09a25951"
+  },
+  "urls": {
+    "coastal.tif": "https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com/dem/NCEI_ninth_Topobathy_2014_8483/MA_NH_ME/ncei19_n42x50_w071x00_2021v1.tif",
+    "tide.json": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions&begin_date=20260601&end_date=20261001&datum=NAVD&station=8443970&time_zone=gmt&units=metric&interval=6&format=json&application=RMSW",
+    "SLL-3425.csv": "https://data.neracoos.org/erddap/tabledap/SLL-3425.csv?time,significant_wave_height,dominant_wave_period,dominant_wave_direction&time%3E=2026-06-01T00:00:00Z&time%3C2026-10-01T00:00:00Z",
+    "ACT1376.json": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=currents_predictions&begin_date=20260601&end_date=20260930&station=ACT1376&time_zone=gmt&units=metric&interval=max_slack&format=json&application=RMSW",
+    "ACT1381.json": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=currents_predictions&begin_date=20260601&end_date=20260930&station=ACT1381&time_zone=gmt&units=metric&interval=max_slack&format=json&application=RMSW",
+    "ACT1286.json": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=currents_predictions&begin_date=20260601&end_date=20260930&station=ACT1286&time_zone=gmt&units=metric&interval=max_slack&format=json&application=RMSW",
+    "ACT1291.json": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=currents_predictions&begin_date=20260601&end_date=20260930&station=ACT1291&time_zone=gmt&units=metric&interval=max_slack&format=json&application=RMSW"
+  },
+  "pilot": "2026-06-02T00:00:00Z"
+}

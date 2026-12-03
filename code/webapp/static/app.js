@@ -7,7 +7,7 @@ const transport = window.LabConnection;
 const CORE = ["S1", "S2", "S3", "S4-T", "S4-P"];
 const EXTRA = ["S4-E", "S4-K", "S4-G", "S4-L", "S4-M", "S4-O"];
 const ALL = [...CORE, ...EXTRA];
-const VIEWS = ["map", "link", "log", "core", "extension", "runs", "guide", "presentation"];
+const VIEWS = ["map", "coastal", "coastal-results", "coastal-radio", "coastal-jobs", "link", "log", "core", "extension", "runs", "guide", "presentation"];
 const LEGACY_VIEWS = { mission: "map", evidence: "core", activity: "runs" };
 const LENGTHS = [2, 5, 10];
 
@@ -60,17 +60,49 @@ async function api(url, body) {
 }
 
 /* ---------- navigation ---------- */
+function locationView() {
+  const name = location.hash.slice(1);
+  return ({map: "coastal", guide: "coastal", "survey-guide": "coastal", "archive-map": "map", "archive-guide": "guide"})[name] || name || "coastal";
+}
+const coastalView = name => ["coastal", "coastal-results", "coastal-radio"].includes(name);
 function view(name, { scroll = true } = {}) {
   name = LEGACY_VIEWS[name] || name;
-  if (!VIEWS.includes(name)) name = "map";
+  if (!VIEWS.includes(name)) name = "coastal";
   state.view = name;
-  document.querySelectorAll(".view").forEach((e) => e.classList.toggle("active", e.id === `view-${name}`));
+  document.body.dataset.view = name;
+  const archive = $("study-archive");
+  const inArchive = Array.from(archive.querySelectorAll("[data-view]")).some(item => item.dataset.view === name);
+  archive.open = inArchive;
+  $("run-status-bar").hidden = !inArchive;
+  $("tour-button").hidden = !inArchive;
+  if (name !== "coastal") CoastalView.stop();
+  if (coastalView(name)) {
+    $("coastal-title").setAttribute("data-i18n", "nav." + name);
+    $("coastal-title").textContent = t(`nav.${name}`);
+    const lead = $("coastal-title").nextElementSibling;
+    lead.dataset.i18n = name === "coastal-results" ? "coastal.reportLead" : name === "coastal-radio" ? "coastal.radioLead" : "coastal.lead";
+    lead.textContent = t(lead.dataset.i18n);
+    CoastalView.open();
+  }
+  const section = coastalView(name) ? "coastal" : name === "coastal-jobs" ? "runs" : name;
+  if (section === "runs") {
+    $("job-detail").hidden = true;
+    state.selectedJob = null;
+    renderJobList(state.jobs || []);
+    const heading = $("runs-title");
+    heading.dataset.i18nHtml = name === "runs" ? "runs.title" : "nav.coastal-jobs";
+    heading.innerHTML = t(heading.dataset.i18nHtml);
+    heading.nextElementSibling.dataset.i18n = name === "runs" ? "runs.lead" : "coastal.historyLead";
+    heading.nextElementSibling.textContent = t(heading.nextElementSibling.dataset.i18n);
+  }
+  document.querySelectorAll(".view").forEach((e) => e.classList.toggle("active", e.id === `view-${section}`));
   document.querySelectorAll(".nav-item").forEach((e) => {
     const on = e.dataset.view === name;
     e.classList.toggle("active", on);
     if (on) e.setAttribute("aria-current", "page"); else e.removeAttribute("aria-current");
   });
-  history.replaceState(null, "", `#${name}`);
+  const hash = ({map: "archive-map", guide: "archive-guide"})[name] || name;
+  history.replaceState(null, "", `#${hash}`);
   document.title = `${t(`nav.${name}`)} · USV·PAC`;
   closeMenu();
   if (name === "presentation") renderSlide();
@@ -366,8 +398,6 @@ function updateHeader(trace, at) {
   const chip = $("hdr-policy");
   chip.style.setProperty("--c", COLORS[trace.policy]);
   chip.querySelector("b").textContent = `${trace.policy} · ${policyName(trace.policy)}`;
-  $("hdr-seed").textContent = r.seed;
-  $("hdr-condition").textContent = condLabel(r.slowdown, r.fade_length);
   $("hdr-elapsed").textContent = clock(at);
   $("hdr-timeout").textContent = clock(timeout);
   $("hdr-progress").setAttribute("aria-valuenow", Math.round(at));
@@ -683,19 +713,20 @@ function barChart(id, data, { title, unit = "", max, digits = 0, ticks, secondar
   if (secondary) content += `<rect x="${left}" y="232" width="8" height="8" fill="${MUTED}"/>${text(left + 12, 240, t("chart.attempted"), "leg")}<rect x="${left + 110}" y="232" width="8" height="8" fill="${MUTED}" opacity=".35"/>${text(left + 122, 240, t("chart.delivered"), "leg")}`;
   $(id).innerHTML = chartShell(title, content, 248);
 }
-function contrastChart(id, rows, title, bound) {
+function contrastChart(id, rows, title, bound, axis) {
   const width = widthOf(id), left = 150, right = width - 20, rowH = 34, top = 30, height = top + rows.length * rowH + 50;
-  bound = bound ?? Math.max(1, ...rows.map((r) => Math.max(Math.abs(r.ci_low_s), Math.abs(r.ci_high_s)))) * 1.12;
+  bound = bound ?? (Math.max(axis ? 0 : 1, ...rows.map((r) => Math.max(Math.abs(r.ci_low_s), Math.abs(r.ci_high_s)))) || 1) * 1.12;
   const x = (v) => left + ((right - left) * (v + bound)) / (2 * bound), bottom = top + rows.length * rowH;
-  let content = text(left, 14, t("chart.contrastAxis"), "axis");
-  for (const v of [-bound, -bound / 2, 0, bound / 2, bound]) content += `<line x1="${x(v)}" x2="${x(v)}" y1="${top - 6}" y2="${bottom}" class="grid"/>${text(x(v), bottom + 16, fmt(v), "lbl", "middle")}`;
+  const digits = axis ? (bound < 0.1 ? 3 : 2) : 0;
+  let content = text(left, 14, axis?.label ?? t("chart.contrastAxis"), "axis");
+  for (const v of [-bound, -bound / 2, 0, bound / 2, bound]) content += `<line x1="${x(v)}" x2="${x(v)}" y1="${top - 6}" y2="${bottom}" class="grid"/>${text(x(v), bottom + 16, fmt(v, digits), "lbl", "middle")}`;
   content += `<line x1="${x(0)}" x2="${x(0)}" y1="${top - 6}" y2="${bottom}" stroke="${INK}"/>`;
   rows.forEach((r, i) => {
     const yy = top + rowH * (i + 0.5), first = r.comparison.split(" minus ")[0], color = COLORS[first] || INK;
     content += text(8, yy + 4, r.comparison.replace(" minus ", " − "), "leg");
-    content += `<path d="M${x(r.ci_low_s)},${yy}H${x(r.ci_high_s)}M${x(r.ci_low_s)},${yy - 5}V${yy + 5}M${x(r.ci_high_s)},${yy - 5}V${yy + 5}" stroke="${color}" stroke-width="1.5"/><circle cx="${x(r.mean_difference_s)}" cy="${yy}" r="4" fill="${color}"><title>${fmt(r.mean_difference_s, 1)} s [${fmt(r.ci_low_s, 1)}, ${fmt(r.ci_high_s, 1)}]</title></circle>`;
+    content += `<path d="M${x(r.ci_low_s)},${yy}H${x(r.ci_high_s)}M${x(r.ci_low_s)},${yy - 5}V${yy + 5}M${x(r.ci_high_s)},${yy - 5}V${yy + 5}" stroke="${color}" stroke-width="1.5"/><circle cx="${x(r.mean_difference_s)}" cy="${yy}" r="4" fill="${color}"><title>${fmt(r.mean_difference_s, axis ? digits : 1)} ${esc(axis?.unit ?? "s")} [${fmt(r.ci_low_s, axis ? digits : 1)}, ${fmt(r.ci_high_s, axis ? digits : 1)}]</title></circle>`;
   });
-  content += text(left, bottom + 34, t("chart.favoursFirst"), "leg") + text(right, bottom + 34, t("chart.favoursSecond"), "leg", "end");
+  content += text(left, bottom + 34, axis?.left ?? t("chart.favoursFirst"), "leg") + text(right, bottom + 34, axis?.right ?? t("chart.favoursSecond"), "leg", "end");
   $(id).innerHTML = chartShell(title, content, height, width);
 }
 
@@ -903,7 +934,8 @@ function downloadBlob(content, type, filename) {
 }
 function exportChart(id) {
   // Paper theme: white background, black text, serif type, 3x raster.
-  const svg = $(id)?.querySelector("svg");
+  const target = $(id);
+  const svg = target?.matches("svg") ? target : target?.querySelector("svg");
   if (!svg) return;
   const copy = svg.cloneNode(true);
   copy.querySelectorAll(".time-cursor").forEach((e) => e.remove());
@@ -917,7 +949,7 @@ function exportChart(id) {
   copy.prepend(background);
   const trace = activeTrace(), r = trace?.result;
   const mission = ["coverage-chart", "signal-chart", "budget-chart", "forecast-chart"].includes(id);
-  const filename = mission ? `${id}-${trace?.dataset}-seed${r?.seed}-slow${Number(r?.slowdown)}-L${r?.fade_length}.png` : `${id}.png`;
+  const filename = svg.dataset.filename || (mission ? `${id}-${trace?.dataset}-seed${r?.seed}-slow${Number(r?.slowdown)}-L${r?.fade_length}.png` : `${id}.png`);
   const image = new Image(), scale = 3;
   image.onload = () => {
     const canvas = document.createElement("canvas");
@@ -971,14 +1003,41 @@ const handledJobs = new Set();
 function jobTitle(j) {
   return j.action === "run" ? `${j.request.policy === "all" ? t("job.allPolicies") : j.request.policy} · ${t("kpi.seed")} ${j.request.seed} · ${condLabel(j.request.slowdown, j.request.length)}` : t(`job.action.${j.action}`);
 }
+function jobProgress(j) {
+  if (!["running", "queued", "packaging"].includes(j.status)) return "";
+  const campaign = j.action === "coastal-campaign";
+  const label = esc(t(campaign ? "job.verifiedMissions" : "job.progress"));
+  if (!(j.total > 0)) return `<progress aria-label="${label}"></progress>`;
+  const done = Math.min(j.total, Math.max(0, j.done || 0));
+  const percent = (done / j.total).toLocaleString(locale(), { style: "percent", maximumFractionDigits: 1 });
+  return `<div class="job-progress"><progress value="${done}" max="${j.total}" aria-label="${label}"></progress><strong class="num">${percent}</strong></div>`;
+}
+function renderJobList(records) {
+  const jobs = state.view === "coastal-jobs" ? records.filter(j => ["coastal","coastal-campaign"].includes(j.action)) : records;
+  $("jobs-list").innerHTML = jobs.length ? jobs.map((j) => {
+    const icon = j.status === "passed" ? "✓" : ["failed", "interrupted"].includes(j.status) ? "!" : "↻";
+    let message = j.message;
+    if (j.action === "coastal-campaign" && j.message === "Verifying coastal missions") {
+      message = t("job.verifiedCount", { done: j.done, total: j.total });
+    }
+    const progress = jobProgress(j);
+    return `<div class="job-row ${j.status}" data-job="${j.id}" tabindex="0" role="button" aria-label="${esc(t("job.inspect", { id: j.id }))}"><span class="job-state" aria-hidden="true">${icon}</span><div><h3>${esc(jobTitle(j))} <span class="badge ${j.status === "passed" ? "ok" : ["failed", "interrupted"].includes(j.status) ? "censored" : ""}">${esc(t(`job.status.${j.status}`))}</span></h3><p>${esc(message)}</p>${progress}<p class="mono small">${esc(t("job.id", { id: j.id }))}</p></div><time class="num">${esc(new Date(j.created_utc).toLocaleString(locale()))}</time></div>`;
+  }).join("") : `<div class="empty">${esc(t("job.empty"))}</div>`;
+}
+let lastFieldCheck = 0;
 async function refreshJobs() {
   const jobs = await api("/api/jobs");
   state.jobs = jobs;
+  CoastalView.updateJobs(jobs);
+  const fields = state.catalog?.coastal_campaign;
+  if (fields && fields.fields < fields.dates && Date.now() - lastFieldCheck > 60000) {
+    lastFieldCheck = Date.now();
+    const catalog = await api("/api/catalog");
+    state.catalog.coastal_campaign = catalog.coastal_campaign;
+    renderConnections();
+  }
   $("job-count").textContent = jobs.length;
-  $("jobs-list").innerHTML = jobs.length ? jobs.map((j) => {
-    const icon = j.status === "passed" ? "✓" : ["failed", "interrupted"].includes(j.status) ? "!" : "↻";
-    return `<div class="job-row ${j.status}" data-job="${j.id}" tabindex="0" role="button" aria-label="${esc(t("job.inspect", { id: j.id }))}"><span class="job-state" aria-hidden="true">${icon}</span><div><h3>${esc(jobTitle(j))} <span class="badge ${j.status === "passed" ? "ok" : ["failed", "interrupted"].includes(j.status) ? "censored" : ""}">${esc(t(`job.status.${j.status}`))}</span></h3><p>${esc(j.message)}</p>${["running", "queued", "packaging"].includes(j.status) ? `<progress value="${j.done || 0}" max="${j.total || 1}"></progress>` : ""}<p class="mono small">${j.id}</p></div><time class="num">${esc(new Date(j.created_utc).toLocaleString(locale()))}</time></div>`;
-  }).join("") : `<div class="empty">${esc(t("job.empty"))}</div>`;
+  renderJobList(jobs);
   const current = jobs.find((j) => j.id === state.currentJob);
   if (current) {
     $("run-status").textContent = `${t(`job.status.${current.status}`)} · ${current.message}`;
@@ -1009,13 +1068,19 @@ async function openCompleted(identity) {
 async function inspectJob(identity) {
   state.selectedJob = identity;
   const job = await api(`/api/job?id=${identity}`);
+  if (state.selectedJob !== identity) return;
   $("job-detail").hidden = false;
   $("job-title").textContent = `${jobTitle(job)} · ${job.id}`;
   const link = (name, label) => `<a class="button secondary small" href="/api/download?dataset=${identity}&name=${encodeURIComponent(name)}"><svg><use href="#i-download"/></svg>${esc(label)}</a>`;
   $("job-downloads").innerHTML = ["passed", "failed", "interrupted"].includes(job.status)
-    ? link("evidence.zip", t("job.zip")) + link("provenance.json", t("job.provenance")) +
+    ? link("evidence.zip", t("job.zip")) + (job.action === "coastal" ? link("coastal-replay.json", t("job.replay")) : link("provenance.json", t("job.provenance"))) +
       (job.runs.length && job.status === "passed" ? link("figures/paired-mission.png", t("job.figure")) + `<button class="button primary small" data-open-job="${identity}">${esc(t("job.replay"))} ↗</button>` : "")
     : "";
+  if (job.action === "coastal-campaign") {
+    $("job-downloads").innerHTML = job.status === "passed"
+      ? link("campaign/paired-contrasts.csv", t("coastal.campaignResults")) + link("campaign/campaign.json", t("job.provenance"))
+      : job.status === "failed" ? link("error.log", t("coastal.errorLog")) : "";
+  }
   $("job-log").textContent = job.test_log || JSON.stringify({ status: job.status, request: job.request, message: job.message, runs: job.runs.map((r) => ({ policy: r.policy, complete: r.complete, coverage: r.coverage, restricted_s: r.restricted_s })), provenance: job.provenance }, null, 2);
 }
 
@@ -1337,10 +1402,12 @@ const SCHEDULE = [
   { id: "core", from: "2026-10-29", to: "2026-11-11", lead: "andrea", status: "done" },
   { id: "checkpoint", from: "2026-11-12", to: "2026-11-12", lead: "both", status: "event", deck: "checkpoint" },
   { id: "analysis", from: "2026-11-12", to: "2026-11-25", lead: "both", status: "progress" },
-  { id: "final", from: "2026-11-26", to: null, lead: "both", status: "todo", deck: "final" },
-  { from: "2026-11-26", to: null, deck: "seminar" },
+  { id: "final", from: "2026-11-26", to: null, lead: "both", status: "todo", deck: "final", versionDate: "2026-10-27" },
+  { from: "2026-11-26", to: "2026-11-26", deck: "seminar" },
+  { from: "2026-12-04", to: "2026-12-04", deck: "december" },
 ];
 const DECKS = {
+  december: { slides: [] },
   checkpoint: { section: "cp.section.", slides: ["recap", "policies", "algorithm", "data", "results", "warning", "procedure", "next"] },
   // The 27 October results deck, kept as the draft of the final presentation.
   final: { section: "pres.section.", slides: ["title", "question", "mechanism", "link", "outcome", "extension", "reproduce"] },
@@ -1348,10 +1415,10 @@ const DECKS = {
 };
 const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const dayLabel = (iso, long = false) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), long ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "short" }); };
-const deckEvents = () => SCHEDULE.filter((e) => e.deck);
+const deckEvents = () => SCHEDULE.filter(e => e.deck).sort((a,b) => (a.versionDate || a.from).localeCompare(b.versionDate || b.from));
 function defaultDeck(today = isoToday()) {
   // The next scheduled event that still lies ahead (or is today); afterwards the last one.
-  const events = deckEvents();
+  const events = deckEvents().filter(e => DECKS[e.deck].slides.length);
   return (events.find((e) => e.to !== null && e.to >= today) ?? events.filter((e) => e.from <= today).at(-1) ?? events[0]).deck;
 }
 const deckSlides = () => DECKS[state.deck].slides;
@@ -1368,7 +1435,7 @@ function renderDeckPicker() {
   const today = isoToday();
   $("deck-picker").innerHTML = deckEvents().map((e) => {
     const when = e.to == null ? (e.from <= today ? "draft" : "upcoming") : e.to < today ? "past" : e.from <= today ? "today" : "upcoming";
-    const date = e.to == null ? t("pres.fromDate", { date: dayLabel(e.from) }) : dayLabel(e.from);
+    const date = dayLabel(e.versionDate || e.from);
     const badge = e.deck === "seminar" ? t("seminar.badge") : e.deck === "final" ? t("pres.when.draft") : t(`pres.when.${when}`);
     return `<button class="deck-choice${e.deck === state.deck ? " active" : ""}" data-deck="${e.deck}" aria-pressed="${e.deck === state.deck}"><span class="mono">${esc(date)}</span><b>${esc(t(`pres.deck.${e.deck}`))}</b><small>${esc(badge)} · ${esc(t("pres.slideCount", { n: DECKS[e.deck].slides.length }))}</small></button>`;
   }).join("");
@@ -1558,9 +1625,17 @@ function seminarSlide(key, completed, figureKey = state.seminarFigure) {
 }
 
 function renderSlide() {
-  if (!state.catalog) return;
-  $("seminar-pdf").hidden = state.deck !== "seminar";
   renderDeckPicker();
+  const empty = !deckSlides().length;
+  const showSlides = !empty && Boolean(state.catalog);
+  const notice = $("deck-empty");
+  notice.hidden = showSlides;
+  notice.textContent = t(empty ? "pres.empty" : "pres.waitForData");
+  $("seminar-pdf").hidden = state.deck !== "seminar";
+  for (const control of [$("fullscreen"), $("deck"), $("slide-dots").parentElement, $("view-presentation").querySelector(".footnote")]) {
+    control.hidden = !showSlides;
+  }
+  if (!showSlides) return;
   const d = state.catalog, all = d.runs, completed = (p) => all.filter((r) => r.policy === p && r.complete).length;
   const SLIDES = deckSlides(), deck = DECKS[state.deck];
   const key = SLIDES[state.slide], ext = state.ext;
@@ -1637,11 +1712,13 @@ function setLang(lang) {
   fillPolicySelect();
   setSetup(request());
   setPlaying(state.playing);
-  if (state.catalog) { renderEvidence(); refreshJobs().catch(() => {}); $("connection").textContent = t(transport.static && !transport.online ? "remote.offline" : "engine.connected"); }
+  renderConnections();
+  if (state.catalog) { renderEvidence(); refreshJobs().catch(() => {}); }
   $("ext-run-policy").innerHTML = "";
   if (state.ext) renderExtension();
   if (activeTrace()) { $("boat-states").dataset.key = ""; $("forecast-chart").dataset.key = ""; afterLoad(); }
   if (state.view === "guide") renderGuide();
+  if (coastalView(state.view)) CoastalView.open();
   if (state.view === "presentation") renderSlide();
   if (state.tour) showTourStep();
   document.title = `${t(`nav.${state.view}`)} · USV·PAC`;
@@ -1661,7 +1738,7 @@ function syncFields() {
 
 /* ---------- events ---------- */
 document.addEventListener("click", async (event) => {
-  const nav = event.target.closest("[data-view]");
+  const nav = event.target.closest("button[data-view], a[data-view]");
   if (nav) view(nav.dataset.view);
   const lang = event.target.closest("[data-lang]");
   if (lang) setLang(lang.dataset.lang);
@@ -1731,7 +1808,7 @@ document.addEventListener("keydown", (event) => {
     if (job) inspectJob(job.dataset.job).catch((e) => toast(e.message, true));
   }
   if (event.key === "Escape" && state.presentationFocus) exitPresentationFocus();
-  if (state.view === "presentation" && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+  if (state.view === "presentation" && deckSlides().length && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
     event.preventDefault();
     state.slide = Math.min(deckSlides().length - 1, Math.max(0, state.slide + (event.key === "ArrowRight" ? 1 : -1)));
     renderSlide();
@@ -1801,12 +1878,25 @@ $("start-first-run").addEventListener("click", () => startTour("first"));
 $("tour-next").addEventListener("click", () => tourMove(1));
 $("tour-prev").addEventListener("click", () => tourMove(-1));
 $("tour-close").addEventListener("click", endTour);
-window.addEventListener("hashchange", () => { const name = location.hash.slice(1); if (name && name !== state.view) view(name); });
+window.addEventListener("hashchange", () => { const name = locationView(); if (name !== state.view) view(name); });
 let resizeTimer;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { renderMissionCharts(); if (state.catalog) renderEvidence(); if (state.ext) renderExtension(); drawAll(); if (state.tour) placeTour(document.querySelector(tourSteps(state.tour.kind)[state.tour.index].sel)); }, 80); });
 window.addEventListener("scroll", () => { if (state.tour) placeTour(document.querySelector(tourSteps(state.tour.kind)[state.tour.index].sel)); }, { passive: true });
 
 let initialized = false, gatewayOnline = null, lastSample = null;
+let relayConnected = null, engineConnected = null, standalone = false;
+function renderConnections() {
+  CoastalView.setEngine(Boolean(engineConnected), Boolean(state.catalog?.coastal_jobs && (!transport.static || transport.online)), state.catalog?.coastal_campaign, Boolean(state.catalog?.coastal_scenario_dates));
+  for (const [service, connected] of [["engine", engineConnected], ["relay", relayConnected]]) {
+    const card = $(service + "-card");
+    const status = connected == null ? "check" : connected ? "on" : "off";
+    card.dataset.status = status;
+    card.textContent = t(`conn.${service}`);
+    const label = card.textContent + " · " + t(`conn.${status}`);
+    card.title = label;
+    card.setAttribute("aria-label", label);
+  }
+}
 let gatewaySession = null;
 let connectionGeneration = 0;
 
@@ -1836,30 +1926,29 @@ async function connectDashboard(generation) {
     const catalog = await api("/api/catalog");
     if (generation !== connectionGeneration) return;
     state.catalog = catalog;
-    $("connection").textContent = t(transport.static && !transport.online ? "remote.offline" : "engine.connected");
-    $("engine-dot").classList.toggle("on", !transport.static || transport.online);
+    if (state.view === "presentation") renderSlide();
+    if (standalone) engineConnected = true;
+    renderConnections();
     fillPolicySelect();
     renderEvidence();
     await refreshJobs();
     if (!initialized) {
-      const first = location.hash.slice(1) || (store.get("visited") ? "map" : "guide");
-      store.set("visited", "1");
-      view(first);
+      view(locationView());
       await loadSelected(true);
       if (generation !== connectionGeneration) return;
       initialized = true;
       requestAnimationFrame(animate);
       setInterval(() => {
-        if (!document.hidden && state.catalog && (!transport.static || transport.online)) refreshJobs().catch(() => {
-          $("connection").textContent = t("engine.disconnected");
-          $("engine-dot").classList.remove("on");
-        });
+        if (!document.hidden && state.catalog && (!transport.static || transport.online)) {
+          refreshJobs().then(() => { if (standalone) { engineConnected = true; renderConnections(); } })
+            .catch(() => { if (standalone) { engineConnected = false; renderConnections(); } });
+        }
       }, 2500);
     }
     if (state.catalog.extension_available) loadExtension();
   } catch (error) {
     if (generation !== connectionGeneration) return;
-    $("connection").textContent = t("engine.unavailable");
+    if (standalone) { engineConnected = false; renderConnections(); }
     toast(error.message, true);
     if (gatewayOnline) setTimeout(() => {
       if (generation === connectionGeneration) connectDashboard(generation);
@@ -1868,6 +1957,8 @@ async function connectDashboard(generation) {
 }
 
 function gatewayState(online) {
+  engineConnected = online;
+  renderConnections();
   if (online === gatewayOnline) return;
   gatewayOnline = online;
   transport.setOnline(online);
@@ -1882,8 +1973,7 @@ function gatewayState(online) {
     $("run-progress").hidden = true;
     lastSample = null;
     $("live-sample").hidden = true;
-    $("connection").textContent = t("engine.disconnected");
-    $("engine-dot").classList.remove("on");
+
     fillPolicySelect();
     if (transport.static) {
       state.dataset = "core";
@@ -1904,6 +1994,8 @@ async function watchGateway(epoch = liveEpoch, delay = 2000) {
   try { address = await transport.liveUrl(); }
   catch (error) {
     if (epoch !== liveEpoch) return;
+    relayConnected = false;
+    gatewayState(false);
     $("remote-status").textContent = error.message;
     if (!error.stopRetry) setTimeout(() => {
       if (epoch === liveEpoch) watchGateway(epoch, Math.min(delay * 2, 30000));
@@ -1913,6 +2005,11 @@ async function watchGateway(epoch = liveEpoch, delay = 2000) {
   if (epoch !== liveEpoch) return;
   const socket = new WebSocket(address);
   liveSocket = socket;
+  socket.onopen = () => {
+    if (epoch !== liveEpoch) return;
+    relayConnected = true;
+    renderConnections();
+  };
   socket.onmessage = (message) => {
     if (epoch !== liveEpoch) return;
     const update = JSON.parse(message.data);
@@ -1932,6 +2029,7 @@ async function watchGateway(epoch = liveEpoch, delay = 2000) {
   };
   socket.onclose = () => {
     if (epoch !== liveEpoch) return;
+    relayConnected = false;
     gatewayState(false);
     if (transport.static) $("remote-status").textContent = t("remote.connecting");
     setTimeout(() => {
@@ -1943,6 +2041,7 @@ async function watchGateway(epoch = liveEpoch, delay = 2000) {
 window.addEventListener("lab-connect", () => {
   ++liveEpoch;
   liveSocket?.close();
+  relayConnected = false;
   gatewayState(false);
   $("remote-status").textContent = t("remote.connecting");
   watchGateway();
@@ -1950,6 +2049,7 @@ window.addEventListener("lab-connect", () => {
 window.addEventListener("lab-disconnect", () => {
   ++liveEpoch;
   liveSocket?.close();
+  relayConnected = false;
   gatewayState(false);
   $("remote-status").textContent = t("remote.hint");
 });
@@ -1962,13 +2062,23 @@ async function init() {
   const deck = new URLSearchParams(location.search).get("deck");
   state.deck = Object.hasOwn(DECKS, deck) ? deck : defaultDeck();
   transport.init();
+  view(locationView());
   try {
-    if (transport.static) await connectDashboard(connectionGeneration);
-    else if ((await api("/health").catch(() => ({}))).service === "usv-web") watchGateway();
-    else await connectDashboard(connectionGeneration);
+    if (transport.static) {
+      if (!transport.remote) { relayConnected = engineConnected = false; renderConnections(); }
+      await connectDashboard(connectionGeneration);
+    } else {
+      const health = await api("/health").catch(() => ({}));
+      relayConnected = health.service === "usv-web";
+      standalone = health.service === "usv-standalone";
+      engineConnected = Boolean(health.engine_connected);
+      renderConnections();
+      if (relayConnected) watchGateway();
+      else await connectDashboard(connectionGeneration);
+    }
     if (deck === "seminar" && new URLSearchParams(location.search).get("print") === "1") await prepareSeminarPrint();
   } catch (error) {
-    $("connection").textContent = t("engine.unavailable");
+    if (standalone) { engineConnected = false; renderConnections(); }
     toast(error.message, true);
   }
   // Load published data first; relay startup must never delay the offline site.

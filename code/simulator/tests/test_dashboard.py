@@ -184,6 +184,65 @@ class DashboardIntegrationTests(unittest.TestCase):
         connection.close()
         return code, content
 
+    def test_coastal_job_validates_scenario_and_exports_sonar_replay(self):
+        from unittest.mock import patch
+
+        headers = {"X-Lab-Token": self.lab.token}
+        scenario = {"site": "rainsford", "policy": "S1", "radio": "5"}
+        code, _ = self.request("POST", "/api/jobs", {"action": "coastal", "request": {**scenario, "site": "../core"}}, headers)
+        self.assertEqual(code, 400)
+        with patch("usv_sim.coastal_survey.LIMIT", 120):
+            code, content = self.request("POST", "/api/jobs", {"action": "coastal", "request": scenario}, headers)
+            self.assertEqual(code, 202)
+            identity = json.loads(content)["id"]
+            self.lab.close()
+        self.assertEqual(self.lab.snapshot(identity)["status"], "passed")
+        code, content = self.request("GET", f"/api/download?dataset={identity}&name=coastal-replay.json")
+        self.assertEqual(code, 200)
+        result = json.loads(content)
+        self.assertEqual(result["profile"], "independent")
+        self.assertEqual(result["frames"][-1][0], 120)
+        self.assertEqual(result["frames"][-1][5], len(set(result["surveyed"])))
+        self.assertEqual(len(result["surveyed"]), result["covered_pixels"])
+
+    def test_coastal_campaign_requires_inputs_and_exports_verified_comparisons(self):
+        from shutil import copyfile
+        from unittest.mock import patch
+        from usv_sim.coastal import campaign
+        from usv_sim.coastal_campaign import wave_path
+        from usv_sim.coastal_survey import DATA, dates
+
+        headers = {"X-Lab-Token": self.lab.token}
+        body = {"action": "coastal-campaign", "request": {}}
+        self.assertEqual(self.lab.coastal_campaign_inputs(), {"fields": 0, "dates": 42, "missions": 924})
+        self.assertEqual(self.request("POST", "/api/jobs", body, headers)[0], 400)
+        self.assertEqual(self.request("POST", "/api/jobs", {**body, "request": {"site": "rainsford"}}, headers)[0], 400)
+        fields = self.lab.root / "coastal-fields"
+        fields.mkdir()
+        pilot, evaluation = dates()[:2]
+        copyfile(wave_path(DATA, pilot), wave_path(fields, pilot))
+        cases = [(s, pilot, r, p) for s, d, r, p in campaign() if d == evaluation and s == "rainsford"]
+        with patch("usv_sim.coastal.campaign", return_value=cases), patch("usv_sim.coastal_campaign.campaign", return_value=cases), \
+                patch("usv_sim.coastal_survey.LIMIT", 30), patch("usv_sim.coastal_campaign.LIMIT", 30):
+            with patch.object(self.lab.executor, "submit"):
+                code, content = self.request("POST", "/api/jobs", body, headers)
+                self.assertEqual(code, 202)
+                identity = json.loads(content)["id"]
+                self.assertEqual(self.request("POST", "/api/jobs", body, headers)[0], 400)
+            self.lab.execute(identity)
+        job = self.lab.snapshot(identity)
+        self.assertEqual(job["status"], "passed", job["message"])
+        self.assertEqual((job["done"], job["total"]), (11, 11))
+        code, content = self.request("GET", f"/api/trace?dataset={identity}&case=1")
+        self.assertEqual(code, 200)
+        replay = json.loads(content)
+        self.assertEqual([replay[key] for key in ("site", "date", "profile", "policy")], list(cases[1]))
+        self.assertEqual(replay["frames"][-1][0], 30)
+        for invalid in ("-1", "11", "../"):
+            self.assertEqual(self.request("GET", f"/api/trace?dataset={identity}&case={invalid}")[0], 400)
+        for name in ("campaign/campaign.json", "campaign/paired-contrasts.csv"):
+            self.assertEqual(self.request("GET", f"/api/download?dataset={identity}&name={name}")[0], 200)
+
     def test_http_requires_local_token_and_rejects_traversal(self):
         code, _ = self.request("POST", "/api/jobs", {"action": "run"})
         self.assertEqual(code, 403)
@@ -245,7 +304,7 @@ class InterfaceTests(unittest.TestCase):
         html = (self.WEB / "index.html").read_text(encoding="utf-8")
         script = (self.WEB / "app.js").read_text(encoding="utf-8")
         used = set(re.findall(r'data-i18n(?:-aria|-html)?="([^"]+)"', html)) | set(re.findall(r'\bt\("([^"]+)"', script))
-        families = {"policy.": 11, "policyLong.": 11, "pres.section.": 7, "cp.section.": 8, "job.status.": 6, "job.action.": 4, "work.": 3}
+        families = {"policy.": 11, "policyLong.": 11, "pres.section.": 7, "cp.section.": 8, "job.status.": 6, "job.action.": 6, "work.": 3}
         for prefix, count in families.items():
             self.assertEqual(sum(k.startswith(prefix) for k in english), count, prefix)
         steps = set(re.findall(r'key: "(\w+)"', script))
@@ -330,7 +389,8 @@ class ExtensionApiTests(unittest.TestCase):
 
     def test_static_assets_and_fonts(self):
         for path, kind in (("/tokens.css", "text/css"), ("/i18n.js", "text/javascript"), ("/fonts/Poppins-Bold.ttf", "font/ttf"),
-                           ("/fonts/OFL.txt", "text/plain")):
+                           ("/fonts/OFL.txt", "text/plain"), ("/coastal.js", "text/javascript"),
+                           ("/coastal-pilot.json", "application/json")):
             code, content_type, _ = self.get(path)
             self.assertEqual(code, 200, path)
             self.assertTrue(content_type.startswith(kind), (path, content_type))

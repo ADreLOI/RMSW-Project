@@ -2,6 +2,10 @@
 
 ## Objective and current state
 
+The map (`#coastal` or `#map`) has offline replays for the 22 June calibration cases. A connected updated engine can run one June mission or queue the 924-mission evaluation once the 42 SWAN fields are in its lab directory under `coastal-fields/`. The campaign button uses the same runner and paired analysis as the CLI. Verified mission bundles stay in the job's `campaign/` directory. See the [coastal measurements](misure-esperimento-costiero.md) for the distinction between full sonar coverage and task completion.
+
+The coastal simulator on `dev-ettore` has its own CLI, date-specific environmental inputs, verifier and campaign runner. The [operating guide](esperimento-costiero.md) covers the 42-date design and separate June pilot. The website's 900-mission action runs the frozen study. Coastal results and calibration limitations are recorded in the [work log](work-log.md).
+
 As of 2026-11-30, work is on `dev-ettore`. The operator reports the paper and
 presentation integration published; the final report is now maintained outside
 this repository. The current uncommitted CI change separates tests, five reference
@@ -104,3 +108,7 @@ settings and publication gate (successful push to main). Browser credentials
 stay in memory; exact-origin CORS and one-use live tickets protect cross-origin
 access. Local combined mode remains supported. No hosted service was deployed,
 and the merge/implementation remain uncommitted for the user's review.
+
+## Coastal evaluation · 2026-12-02
+
+Use the campaign job ID in the Results selector to reproduce figures from that evaluation only. The local relay lists the Docker job and stores artifacts under code/simulator/results/lab/<job-id>/campaign. Keep the 2 June calibration case separate. The 42-date field directory is shared with the engine via the existing results mount.

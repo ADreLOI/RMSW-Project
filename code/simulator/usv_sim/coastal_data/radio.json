@@ -1,0 +1,30 @@
+{
+  "source": "https://raw.githubusercontent.com/riplaboratory/wireless_benchmarking/2b9d2a574e1f5271e6deb8c5db5301027ae66aaa/MatlabDataProcessing/2019.08.15_Data/rfData.mat",
+  "sha256": "2bb82447f41fbf92ca01c6c75aa3934fd1703642cb8e275ec56286fdeac4e0d0",
+  "profiles": {
+    "2.4": {
+      "reflection": -0.3639469526497848,
+      "offset_db": -12.780171327604531,
+      "fit_samples": 939,
+      "check_samples": 605,
+      "check_range_m": [
+        9.30648114208133,
+        499.9734966787754
+      ],
+      "check_mae_db": 1.621809782367551,
+      "check_bias_db": -0.07150835577884797
+    },
+    "5": {
+      "reflection": -0.4769067226239233,
+      "offset_db": -6.1609510093316135,
+      "fit_samples": 663,
+      "check_samples": 638,
+      "check_range_m": [
+        7.5435317456971065,
+        499.54331439883987
+      ],
+      "check_mae_db": 1.548844765818453,
+      "check_bias_db": 0.36227745358250163
+    }
+  }
+}

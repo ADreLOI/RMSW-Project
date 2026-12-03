@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Dashboard','Test','Smoke','Full')][string]$Action = 'Dashboard',
+    [ValidateSet('Dashboard','Test','Smoke','Full','CoastalPilot')][string]$Action = 'Dashboard',
     [switch]$Setup,
     [ValidateRange(1024,65535)][int]$Port = 8768,
     [ValidateRange(1,8)][int]$Workers = 2
@@ -27,6 +27,7 @@ try {
         'Test' { & $labPython -m unittest discover -s tests -v }
         'Smoke' { & $labPython -m usv_sim.workflow --preset smoke }
         'Full' { & $labPython -m usv_sim.workflow --preset full --workers $Workers }
+        'CoastalPilot' { & $labPython -m usv_sim.coastal --site the-narrows --policy S1 --link ideal }
     }
     if ($LASTEXITCODE -ne 0) { throw "Lab command failed with exit code $LASTEXITCODE." }
 } finally {

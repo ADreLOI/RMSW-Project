@@ -8,6 +8,8 @@ services:
       LAB_PUBLIC_ORIGIN: ${LAB_PUBLIC_ORIGIN:-http://127.0.0.1:8768}
       LAB_WEB_PASSWORD: ${LAB_WEB_PASSWORD:-}
       LAB_BROWSER_ORIGIN: ${LAB_BROWSER_ORIGIN:-}
+    volumes:
+      - ./code/webapp/static:/lab/code/webapp/static:ro
     ports:
       - "127.0.0.1:8768:8768"
     init: true

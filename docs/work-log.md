@@ -2,6 +2,74 @@
 
 Record completed work, actual checks, evidence locations and remaining limits here. Entries describe work done; proposed research changes belong in a separate decision record until implemented and evaluated.
 
+## 2 December 2026 - Coastal results and seminar review
+
+The results page separates survey outcomes, coordination costs and blackout prediction. The June pilot provides 22 matched survey cases and four independently verified fixed-route radio probes. Completed evaluation jobs export case-level report data and mean paired differences alongside the existing median contrasts. Local job history and replay controls reuse the archived dashboard components. The meeting follow-up and limits of the pilot are recorded in `misure-esperimento-costiero.md`. The 20 dashboard and 14 coastal tests passed. The chart data and three section controls were exercised on both sites, radios and languages. The bootstrap strata matched the frozen wave calendar. The local dashboard serves the updated files. Interactive browser layout and a complete evaluation campaign were not verified.
+
+## 2 December 2026 - Replay and results interface
+
+The archive disclosure now handles its native toggle without the body triggering navigation. The coastal replay adds an elapsed/end clock, selectable simulation speed, restart, per-vessel sampled distance and speed, and PNG export. Survey and radio result views provide interactive charts and PNG downloads. The outage log opens the map at the recorded onset or the preceding position sample. Completed campaigns can serve one verified replay selected from their manifest by site, date, strategy and radio. The dashboard integration suite passed 20 tests, including a campaign replay request and invalid case indices. JavaScript controls were exercised on both sites in Italian and English against the June replay data. Browser layout and the actual PNG download were not verified in this session.
+
+## 2 December 2026 - Full coastal campaign from the map
+
+The map can submit the full coastal evaluation as one engine job. The engine counts available evaluation wave fields, rejects missing inputs and duplicate active campaigns, and reports the number of verified missions. Its shared CLI runner writes individual evidence bundles under `results/lab/<job-id>/campaign/` and the dashboard exposes the campaign manifest and paired analysis CSV. The dashboard integration suite passed 20 tests, including 11 real short missions on the June field with the campaign runner and analysis. Both languages passed a JavaScript control-state check. Edge could not launch in this session. The evaluation directory had zero of the 42 required SWAN fields and the 924-mission evaluation was not started.
+
+## 1 December 2026 - Dashboard feedback and deck dates
+
+The presentation picker identifies the October draft by its version date and the November seminar by its event date. The Italian and English map views explain cumulative sonar coverage and how to update a connected local engine that lacks coastal mission support. The local service reported a connected engine without the coastal job capability. The edited JavaScript passed syntax checks and the web service served the revised deck dates.
+
+## 1 December 2026 - Coastal map navigation and coverage chart
+
+The coastal replay supports anchored wheel and pinch zoom, drag and keyboard panning, and reset to the full survey extent. The centre of the Rainsford raster lies on emerged land and is labelled on the map. The target mask retains the connected water sufficiently deep for the survey. KPI spacing uses existing spacing tokens. The coverage SVG has its own responsive height, legible text, mission-duration time scale and synchronized replay cursor. Canvas interaction checks exercised both sites, zoom limits, reset and resize at desktop and mobile chart widths in both languages.
+
+## 1 December 2026 - Restore the map and scenario controls layout
+
+The coastal view uses the original map card, right scenario panel and KPI grid. The boat icons follow the recorded course over ground. The scanned layer draws the first observations reconstructed from sonar events. The three indicators show coverage and separation at the selected time, and time to full coverage for the entire recorded mission. The status cards use plain labels.
+
+The job queue accepts a validated single June scenario and produces a verified replay and evidence ZIP. A full HTTP scenario on Rainsford matched the archived track, blackouts, coverage and first full coverage. Bilingual canvas checks exercised all 22 replays, including backward seeking and verifying that every scanned pixel belongs to the survey area. Edge-based visual layout verification was unavailable in this session. The running Docker web service served the edited assets; its engine still needs rebuilding to accept coastal jobs.
+
+## 1 December 2026 - Make the coastal pilot the dashboard entry point
+
+The entry map, results and guide now describe the coastal pilot in Italian and English. The historical grid controls remain in the previous-study archive. The sidebar reports relay and engine connectivity separately. Three existing slide decks have distinct titles, and the 4 December event has zero slides. Docker Compose mounts the web assets read-only for local frontend editing.
+
+Verified dashboard and relay test suites, Node transport tests, six legacy traces, bilingual route/deck/status rendering, and Compose configuration. The existing local relay health endpoint reported an attached engine. The revised layout could not be visually verified in this session because the browser test process exited at startup. The running Docker service needs recreation to pick up the mount.
+
+## 1 December 2026 - Add the coastal dashboard and review report outcomes
+
+Subsequent dashboard work added a replay exporter and the standalone coastal view inside the existing navigation. Geometry and 15-second snapshots come from the full verified June campaign. The final coverage and first time of full coverage were reconstructed for all 22 cases. The view separates the 42-day evaluation from the calibration data. The proposal in `misure-esperimento-costiero.md` compares the original project proposal, research plan, and current report in the separate repository. Dashboard changes were exercised in Chromium at a project subpath with no connected relay, including map, radio, policy, playback, timeline, language, mobile layout, and legacy views. No evaluation missions were launched.
+
+Built the Pages site locally (120 exported API endpoints) and verified the packaged pilot in a headless Chromium browser. The 79 simulator, 12 relay and 7 transport tests passed. The Python interpreter belonged to the Codex Windows runtime. Docker Desktop's Linux API denied this session access.
+
+## 1 December 2026 - Implement and exercise the coastal pilot
+
+Implemented the matched campaign, coastal sonar and water-only transfers, six policies, radio transactions, wave propagation, reference predictors, paired analysis and raw-log verification. The offline pilot includes 24 SWAN 41.51 fields. Each computed depth was checked against georeferenced NOAA terrain at wet nodes deeper than 1 m. Reproduced the two survey grids and date-specific forcing arrays from the pinned source downloads. The independent Rainsford buoy supplied five valid hourly pairs. Mean absolute errors were 0.040 m in significant height and 3.91 s in peak period. Yamamoto seawater traversal 1 estimated the two radio profiles. Traversal 2 gave mean absolute RSSI errors of 1.62 and 1.55 dB.
+
+Ran 79 simulator tests and 7 browser-transport tests. Exercised all 22 configurations on the June 2 calibration window, first for 900 s, then for the full horizon. All 22 full-horizon logs were reconstructed, 19 reached the mission objective and three hit the simulated deadline. Verified campaign resume and produced 120 paired pilot contrasts. Single-date comparisons have no interval estimate. Evidence is under `code/simulator/results/lab/coastal-june-final/` in `full/`, `matrix/`, `ideal-*/`, `probe-*/` and `sensitivity/`. Source data and solver checks are in `code/simulator/results/lab/coastal-inputs-20261201/`.
+
+The June fixed-route outage counts for receiver offsets of −2, 0 and +2 dB were 35/28/7 and 10/11/6 at Rainsford (2.4 and 5 GHz), and 21/14/14 and 11/9/0 at The Narrows. The baseline extrapolates beyond the 500 m RF measurement range for 9.2% and 28.6% of the respective routes. The horizon, simplified hull dynamics, short buoy comparison, MAC timing approximation and sensitivity to receiver margin limit interpretation. The 42 evaluation windows have not been run. See the [operating guide](esperimento-costiero.md).
+
+The 12 Python relay and web application tests also passed. All test suites were run locally on Windows. The container build was not exercised in this session.
+
+## 1 December 2026 - Extend the coastal campaign to 42 dates
+
+Checked the original wave and tide input hashes. Of 75 eligible summer dates, selected two additional dates per wave-height tercile without using mission outcomes. Verified 42 distinct dates (14 per tercile), retained all 36 original records, and found the same minimum tide and range of mean wave heights. The survey plans therefore retain their original design water level. The campaign now has 1,008 combinations or 924 executions with S1 reused across radios. No missions were run.
+
+## 1 December 2026 - Coastal input preparation and design decisions
+
+Computed both survey plans and 36 matched UTC windows from NOAA CUDEM, Boston tide predictions and entrance-buoy observations. Added reproducible input references, radio protocol settings, platform model and calibration criteria to the coastal proposal. Historical 2 m multibeam covers only part of each polygon. The Narrows geometric reference leaves about 14 minutes before the simulated deadline. Hull, wave and radio behaviour still need integrated validation. No coastal evaluation runs were launched.
+
+## 1 December 2026 - Coastal survey and order specification
+
+Added proposed survey units, platform and motion references, starting areas, observation limit, and a compact confirmable order to the coastal design. Checked the platform specification, Boston bathymetry catalogue, landing descriptions, hydrographic literature and CoAP framing. The example byte count is a field-by-field calculation. Harbour entry coordinates, sonar settings, packet success curves and timing still need verification on input data and in the simulator.
+
+## 1 December 2026 - Coastal maps and communication design
+
+Prepared two WGS84 survey polygons from the MassGIS 1:25,000 coastline and revised the coastal proposal with local tide and wave sources, dual-band hardware profiles, event-triggered exchanges and six candidate policies. The design drops the manually selected mean fade duration. Both polygons passed geometry validity and island-centroid exclusion checks. Report bibliography retained. Radio delivery, hull response and adaptations of published algorithms still require implementation and calibration. No coastal missions were run.
+
+## 30 November 2026 - Coastal evaluation proposal
+
+Reviewed citations in the compiled sections of the sibling final-report checkout and documented their roles alongside a proposed 864-mission paired design with six policies, including a rendezvous control and an individual audit of all 30 bibliography entries in `proposta-esperimento-costiero.md`. Map extracts, sea model and equipment configurations still require specification before implementation.
+
 ## 30 November 2026 - Identify the active final report
 
 Marked the earlier draft in `paper/Final_Report/README.md` as archived and linked
@@ -400,3 +468,9 @@ Validation:
 
 Actual browser layout/interactions and network integration remain to be checked
 in an unrestricted environment and GitHub Actions before merging to main.
+
+## Coastal evaluation · 2026-12-02
+
+The coastal results view reads a single evaluation job. June calibration replays stay on the map. The date selector and spatial layers use the recorded window. Both predictor variants are scored against the same recorded S1 trajectory for each site/date/radio. The launcher waits for the 42 verified SWAN inputs before submitting the 924 missions to the local Docker engine.
+
+Mission history now labels the run ID and shows the percentage beside the progress bar. The coastal campaign also displays its verified mission count in Italian and English. Checked the JavaScript syntax and opened the local dashboard in Edge during the existing campaign. The row showed 316 of 924 missions verified (34.2%).

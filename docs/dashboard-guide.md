@@ -4,20 +4,19 @@ The dashboard runs the actual Python simulator locally. All computation (simulat
 
 ## Views at a glance
 
-| Sidebar | View | What it shows |
+The coastal map replays one mission at a time. Play, speed, seek and restart operate on the selected recording. The two vessel cards report grid coordinates, sampled track length and mean speed between consecutive recorded positions. The coloured footprint shows the unique sonar cells observed by that frame. To inspect a completed evaluation on the connected engine, choose its campaign and date in the map's replay picker and open the case matching the site, radio and strategy. S1 has one independent route per date and site. The replay label identifies its source.
+
+Coastal Results has separate survey and radio views. The survey curve displays the selected run and the strategy comparison is labelled as the June pilot. The radio curve shows vessel separation with recorded outages, and its log links each onset to the preceding or coincident map sample. An outage still open at mission end has a lower-bound duration. Chart cards and the coastal map offer PNG downloads.
+
+| Navigation | View | What it shows |
 |---|---|---|
-| Simulate | **Live map** | Replayed mission on the 20 × 12 grid, scenario/policy setup, KPIs, per-boat state, synchronized comparison, coverage over time |
-| Simulate | **Radio link** | Signal per exchange vs the −90 dBm threshold, fade episodes, warnings, link-state counts, session budget, causal forecast inspector, warning quality |
-| Simulate | **Run log** | Every exchange in monospace, filterable (warnings, failures, budget, commits), time search, raw JSON inspector |
-| Results | **Core study** | The frozen 900-run study per condition, figure downloads, run explorer, provenance |
-| Results | **Extension** | E1 recovery, E2 predictors (quality, cost, hardware projection), E3 synthetic map accuracy, extension replays |
-| Operate | **Runs & jobs** | Test, smoke and full workflows; job history, bundles and downloads |
-| Learn | **Guide** | Architecture diagram (where computation happens), first-simulation walkthrough, policy glossary, reference of every control |
-| Learn | **Presentation** | One 16:9 deck per scheduled event (tutor checkpoint, final presentation draft), built from the live views |
+| Simulation | Survey map | Select and replay a June scenario, or run it on the connected engine. The separate full campaign button runs all 924 evaluation missions, regardless of the selectors. Prepare the 42 SWAN files in `code/simulator/results/lab/coastal-fields/` and reload the dashboard. The map reports verified missions. The completed job offers the design manifest and paired comparisons CSV. |
+| Results | Mission results | Coverage over time and the six strategies for the selected site and radio. Time to full sonar coverage and end of planned passes are reported separately. |
+| Results | Previous study | The original grid replay, radio view, event log, retained study results, workflow launcher and original guide. Use the archive for the former simulation controls. |
+| Education | Guide | How the coastal sonar coverage metric works and how to read a mission. |
+| Education | Presentation | Tutor checkpoint, preliminary results, II2202 seminar and the empty 4 December deck. |
 
-The header always shows the replayed dataset, policy, seed, condition and the replay clock against the 7200 s timeout (the tick marks where the mission stopped; a red chip appears when it was censored). **Tour** opens a step-by-step overlay of every control; the Guide's **Run your first simulation** starts a shorter walkthrough. **EN / IT** switches the language (remembered per browser; `?lang=it` forces it). The wave button pauses decorative motion; `prefers-reduced-motion` is honoured automatically.
-
-Numbers respond to what you do: KPIs, link-state counts, warning scores, the per-policy headline cells of Core study and Extension and the presentation facts roll from their previous value to the new one (about 0.45 s, no overshoot, always ending on the exact value) when you change policy, seed, condition, filter or dataset. During playback, with the motion pause or with reduced motion they change instantly; "not recorded" values never animate. The Guide hero and the title slide show a field of digits drawing a survey boat with radio rings and a sea line: every digit comes from the received-signal values [−dBm] recorded in the replayed mission, and digits near the pointer re-read the log faster. Without a loaded trace the field stays empty.
+EN / IT switches language on each view. The two status cards track the browser's relay connection and the Python engine independently. The local Docker web service mounts the dashboard assets read-only from the checkout. After recreating the local web container once, refresh the browser to see subsequent HTML, CSS and JavaScript edits.
 
 ## Start on Windows
 

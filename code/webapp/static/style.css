@@ -303,7 +303,9 @@ tr.selected { background: var(--accent-soft); }
 .job-row:hover { border-color: var(--border-strong); }
 .job-row h3 { font-size: var(--text-sm); display: flex; gap: var(--s-2); align-items: center; flex-wrap: wrap; }
 .job-row p { font-size: var(--text-xs); color: var(--muted-foreground); }
-.job-row progress { margin-top: var(--s-1); }
+.job-progress { display: flex; gap: var(--s-2); align-items: center; margin-top: var(--s-1); }
+.job-progress progress { flex: 1; min-width: 0; }
+.job-progress strong { font-size: var(--text-xs); white-space: nowrap; }
 .job-row time { font-size: var(--text-xs); color: var(--muted-foreground); }
 .job-state { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--muted); font-weight: 700; }
 .job-row.passed .job-state { background: var(--success-soft); color: var(--success); }
@@ -607,3 +609,101 @@ body.motion-paused .scroll-reveal { opacity: 1; filter: none; transform: none; t
 #remote-panel summary { cursor: pointer; }
 #remote-form { display: grid; gap: .5rem; margin-top: .75rem; }
 #remote-form input { width: 100%; min-width: 0; }
+.topbar-tools { margin-left: auto; }
+.sidebar { overflow: hidden; }
+.sidebar nav { min-height: 0; overflow-y: auto; }
+.sidebar-footer, .brand { flex-shrink: 0; }
+#study-archive summary { cursor: pointer; color: var(--muted-foreground); padding: var(--s-2) var(--s-3); font-size: var(--text-sm); }
+.connection-cards { display: flex; flex-wrap: wrap; gap: .45rem; }
+.connection-card { flex: 1 1 auto; text-align: center; padding: 5px 8px; border: 1px solid currentColor; border-radius: var(--radius); font: 600 var(--text-xs) var(--font-sans); }
+.connection-card[data-status="on"] { color: #087143; background: #e5fff1; border-color: #25ad71; }
+.connection-card[data-status="off"] { color: #a22334; background: #fff3f4; border-color: #d34d61; }
+body[data-view="coastal-results"] .coastal-replay, body[data-view="coastal"] .coastal-results { display: none; }
+.survey-guide { padding: var(--s-5); max-width: 70ch; }
+.survey-guide h2:not(:first-child) { margin-top: var(--s-5); }
+.coastal-seek { flex: 1 1 12rem; }
+.coastal-figure { margin: 1rem 0; }
+#coastal-map { display: block; width: 100%; height: auto; touch-action: none; background: #f6f9fa; }
+.coastal-figure figcaption { margin-top: .5rem; }
+.coastal-table { overflow-x: auto; }
+.coastal-table table { width: 100%; border-collapse: collapse; }
+.coastal-table th, .coastal-table td { text-align: left; padding: .6rem; border-bottom: 1px solid #d6dee6; }
+.coastal-table tr.selected { background: #e8f1ff; }
+#coastal-clock { font-variant-numeric: tabular-nums; }
+
+.coastal-chart { margin: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.coastal-chart canvas { aspect-ratio: 88 / 49; }
+.coastal-legend, .coastal-playback { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-3); }
+.coastal-legend { padding: var(--s-2) var(--s-3); font-size: var(--text-xs); color: var(--muted-foreground); }
+.coastal-legend small { flex-basis: 100%; font-size: inherit; }
+.coastal-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.coastal-legend span::before { content: ""; height: 9px; width: 14px; background: var(--swatch); border: 1px solid #879baa; border-radius: 2px; }
+.survey-water { --swatch: #c5e1ed; }
+.survey-observed { --swatch: #56b9b1; }
+.survey-land { --swatch: #c3ae87; }
+.survey-outside { --swatch: #f5f7f8; }
+.survey-a { --swatch: #124bae; }
+.survey-b { --swatch: #a84809; }
+.coastal-seek input { width: 100%; }
+.coastal-kpis { margin-block: var(--s-8); gap: var(--s-6); grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+#coastal-job-status:empty { display: none; }
+body[data-view="coastal-results"] .coastal-layout { display: block; }
+body[data-view="coastal-results"] .coastal-setup { position: static; display: flex; flex-direction: row; align-items: end; flex-wrap: wrap; }
+body[data-view="coastal-results"] .coastal-setup > :is(div, p, button, output) { display: none; }
+#coastal-history { display: block; width: 100%; height: auto; stroke: none; }
+#coastal-history text { fill: var(--muted-foreground); stroke: none; font: 12px var(--font-sans); }
+.coastal-viewport { position: relative; }
+.coastal-zoom { position: absolute; top: var(--s-2); right: var(--s-2); display: flex; gap: 3px; }
+.coastal-zoom button { min-width: 32px; min-height: 32px; padding: 4px 8px; }
+#coastal-map[data-zoomed="true"] { cursor: grab; }
+#coastal-map[data-dragging="true"] { cursor: grabbing; }
+#coastal-map:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.coastal-playback .coastal-seek { display: flex; align-items: center; min-width: 6rem; }
+.coastal-seek .sr-only, #coastal-map-help { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.coastal-heading-tools { display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
+.coastal-boats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:var(--s-4); }
+.coastal-boats article { border-inline-start:4px solid #124bae; }
+#coastal-boat-b { border-inline-start-color:#a84809; }
+.coastal-boats dl { display:grid; grid-template-columns:1fr auto; gap:.4rem 1rem; margin-bottom:0; }
+.coastal-boats dd { margin:0; font-variant-numeric:tabular-nums; }
+.coastal-playback select { width:auto; }
+#coastal-history { cursor:crosshair; }
+#coastal-batch-picker summary { cursor:pointer; }
+#coastal-batch-picker select { max-width:100%; }
+body[data-view="coastal-results"] .coastal-analysis, body:not([data-view="coastal-radio"]) .coastal-radio-only,
+body[data-view="coastal-radio"] :is(.coastal-replay,.coastal-results) { display:none; }
+body[data-view="coastal-radio"] .coastal-layout { display:block; }
+body[data-view="coastal-radio"] .coastal-setup { position:static; display:flex; flex-direction:row; align-items:end; flex-wrap:wrap; }
+body[data-view="coastal-radio"] .coastal-setup > :is(div,p,button,output,details),
+body[data-view="coastal-results"] #coastal-batch-picker { display:none; }
+
+
+.coastal-report-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:var(--s-4); margin-block:var(--s-4); }
+.coastal-report-grid .card-head { align-items:flex-start; }
+.coastal-report-grid .icon-button { flex-shrink:0; }
+body:not([data-view="coastal-results"]) .coastal-report-filter,
+body[data-view="coastal-results"] .coastal-policy-field,
+body[data-view="coastal-jobs"] #view-runs :is(.step-grid,.section-label) { display:none; }
+
+.coastal-report-tabs { display:inline-flex; flex-wrap:wrap; margin-block:var(--s-4); }
+#coastal-panel-predictions { display:grid; gap:var(--s-4); }
+#coastal-panel-predictions[hidden] { display:none; }
+
+#coastal-reference-chart { max-width:42rem; }
+
+body[data-view="coastal-results"] .coastal-day-field { display:none; }
+.awaiting-coastal-replay :is(.coastal-playback,.coastal-boats,.coastal-kpis,.coastal-analysis,.coastal-radio-only) { display:none; }
+.survey-waves { --swatch: linear-gradient(90deg, #e0c9f8, #7334b2); }
+.coastal-legend .survey-current::before { content: "→"; color: #173848; background: none; border: 0; height: auto; font-size: 1.15rem; line-height: 1; }
+#coastal-water-legend:empty { display:none; }
+.coastal-results .coastal-table { border:1px solid var(--border); border-radius:var(--radius); margin-top:1rem; }
+.coastal-results .coastal-table table { table-layout:fixed; min-width:38rem; font-variant-numeric:tabular-nums; }
+.coastal-results .coastal-table table:has(th:nth-child(6)) { min-width:46rem; }
+.coastal-results .coastal-table table:has(th:nth-child(7)) { min-width:52rem; }
+.coastal-results .coastal-table thead th { white-space:normal; vertical-align:bottom; text-transform:none; letter-spacing:normal; line-height:1.35; font:600 .85rem/1.35 var(--font-sans); color:var(--foreground); }
+.coastal-results .coastal-table :is(td,th) { padding:.85rem 1rem; text-align:right; }
+.coastal-results .coastal-table :is(th,td)+:is(th,td) { border-left:1px solid var(--border); }
+.coastal-results .coastal-table :is(th,td):first-child { text-align:left; }
+.coastal-results .coastal-table tbody th { background:var(--surface); position:static; }
+.coastal-results .coastal-table tbody tr:nth-child(even) :is(td,th) { background:var(--muted); }

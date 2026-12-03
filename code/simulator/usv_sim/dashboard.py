@@ -37,10 +37,12 @@ RUN_NAME = re.compile(r"\d{1,10}-[01]-(?:2|5|10)-(?:S1|S2|S3|S4-[TPEKGLMO])")
 JOB_ID = re.compile(r"\d{8}T\d{6}-[a-f0-9]{8}")
 STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/i18n.js": "i18n.js",
           "/config.js": "config.js", "/connection.js": "connection.js",
+          "/coastal.js": "coastal.js", "/coastal-pilot.json": "coastal-pilot.json",
           "/style.css": "style.css", "/tokens.css": "tokens.css", "/favicon.svg": "favicon.svg",
           "/II2202-Final-Seminar.pdf": "II2202-Final-Seminar.pdf"}
 FONT = re.compile(r"/fonts/([A-Za-z0-9-]+\.(?:ttf|woff2|txt))")
 TYPES = {".ttf": "font/ttf", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
+         ".json": "application/json",
          ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".pdf": "application/pdf"}
 POSTHOC_FIGURES = {
@@ -104,6 +106,18 @@ def extension_study(root, _stamp):
             "manifest": read_json(root / "analysis-manifest.json", {})}
 
 
+@lru_cache(maxsize=2)
+def coastal_case_replay(folder, site, date, wave_file=None):
+    from .coastal_replay import replay, water_samples
+    from .coastal_survey import Survey, Environment
+
+    survey = Survey(site)
+    env = Environment(site, date, wave_file)
+    result = replay(folder, survey, env)
+    result["water"] = water_samples(survey, env, result["restricted_s"])
+    return result
+
+
 class Lab:
     def __init__(self, root, core=CORE, extension=EXTENSION, on_sample=None):
         self.on_sample = on_sample
@@ -127,26 +141,59 @@ class Lab:
     def close(self):
         self.executor.shutdown(wait=True)
 
+    def coastal_campaign_inputs(self):
+        from .coastal import campaign
+        from .coastal_campaign import wave_path
+
+        cases = list(campaign())
+        dates = {case[1] for case in cases}
+        present = sum(wave_path(self.root / "coastal-fields", date).is_file() for date in dates)
+        return {"fields": present, "dates": len(dates), "missions": len(cases)}
+
     def record(self, identity, **fields):
         with self.lock:
             self.jobs[identity].update(fields, updated_utc=utc_now())
             dump(self.root / identity / "job.json", self.jobs[identity])
 
     def submit(self, action, data):
-        if action not in ("run", "tests", "smoke", "full"):
+        if action not in ("run", "coastal", "coastal-campaign", "tests", "smoke", "full"):
             raise ValueError("Unknown action")
         if action == "run":
             data = validate_request(data)
+        elif action == "coastal":
+            from .coastal import POLICIES as strategies, PROFILES, SITES
+            from .coastal_survey import dates
+            from .coastal_campaign import wave_path
+            if (not isinstance(data, dict) or set(data) not in ({"site", "radio", "policy"}, {"site", "radio", "policy", "date"})
+                    or data["site"] not in SITES or data["radio"] not in tuple(PROFILES)
+                    or data["policy"] not in strategies):
+                raise ValueError("Invalid coastal scenario")
+            day = data.get("date", dates()[0])
+            if day not in dates():
+                raise ValueError("Unknown survey date")
+            if day != dates()[0] and not wave_path(self.root / "coastal-fields", day).is_file():
+                raise ValueError("SWAN field is not ready for this date")
         elif data:
             raise ValueError("This action does not accept experiment fields")
+        total = 1
+        if action == "coastal-campaign":
+            inputs = self.coastal_campaign_inputs()
+            if inputs["fields"] != inputs["dates"]:
+                raise ValueError(f"SWAN fields available: {inputs['fields']}/{inputs['dates']}")
+            total = inputs["missions"]
         with self.lock:
+            if action == "coastal-campaign" and any(
+                j["action"] == action and j["status"] in ("queued", "running", "packaging")
+                for j in self.jobs.values()
+            ):
+                raise ValueError("A coastal campaign is already queued or running")
             if sum(j["status"] in ("running", "queued") for j in self.jobs.values()) >= 4:
                 raise ValueError("Four jobs are already queued; wait for one to finish")
             identity = new_id()
             destination = self.root / identity
             destination.mkdir(exist_ok=False)
             self.jobs[identity] = {"id": identity, "action": action, "request": data, "status": "queued",
-                                   "created_utc": utc_now(), "message": "Queued", "done": 0, "total": 1}
+                                   "created_utc": utc_now(), "message": "Queued", "done": 0, "total": total}
             self.record(identity)
         self.executor.submit(self.execute, identity)
         return self.snapshot(identity)
@@ -162,6 +209,33 @@ class Lab:
                 publish = (lambda sample: self.on_sample({"job": identity, **sample})) if self.on_sample else None
                 rows = run_bundle(destination, record["request"], self.core / "frozen-design.json", progress, publish)
                 export_figures(destination / "figures", rows)
+            elif action == "coastal":
+                from .coastal import run_bundle as run_coastal
+                from .coastal_replay import replay
+                from .coastal_survey import DATA, LIMIT, Environment, Survey, dates
+
+                scenario = record["request"]
+                site, policy = scenario["site"], scenario["policy"]
+                profile = "independent" if policy == "S1" else scenario["radio"]
+                from .coastal_campaign import wave_path
+                date = scenario.get("date", dates()[0])
+                wave_field = wave_path(DATA if date == dates()[0] else self.root / "coastal-fields", date)
+                progress("Simulating coastal survey", 0, 1)
+                folder = run_coastal(destination, site, date, profile, policy, LIMIT, "model", wave_field)
+                progress("Verifying coastal replay", 0, 1)
+                dump(destination / "coastal-replay.json", coastal_case_replay(folder, site, date, wave_field))
+            elif action == "coastal-campaign":
+                from .coastal_analysis import write_contrasts
+                from .coastal_campaign import run_campaign
+                from .coastal_survey import LIMIT
+
+                folder = destination / "campaign"
+                run_campaign(folder, self.root / "coastal-fields", pilot=False, workers=2, limit=LIMIT,
+                             progress=lambda n, total: progress("Verifying coastal missions", n, total))
+                write_contrasts(folder)
+                self.record(identity, status="passed", message="Coastal missions verified; paired analysis complete",
+                            finished_utc=utc_now())
+                return
             elif action in ("smoke", "full"):
                 pipeline(destination, action, progress=progress)
             else:
@@ -175,13 +249,14 @@ class Lab:
                     raise RuntimeError("Test suite failed; inspect tests.log")
             self.record(identity, status="packaging", message="Hashing and packaging artifacts")
             inventory(destination)
-            self.record(identity, status="passed", message="Complete · evidence verified and packaged", done=1, total=1,
+            self.record(identity, status="passed", message="Complete Â· evidence verified and packaged", done=1, total=1,
                         finished_utc=utc_now())
             # job.json is mutable progress metadata; the immutable bundle excludes it.
         except Exception as error:
             (destination / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
             self.record(identity, status="failed", message=str(error), finished_utc=utc_now())
-            inventory(destination)
+            if record["action"] != "coastal-campaign":
+                inventory(destination)
 
     def snapshot(self, identity=None):
         with self.lock:
@@ -223,6 +298,26 @@ class Lab:
                 raise ValueError("Raw trace hash differs from the frozen evidence inventory")
         return {**data, "dataset": dataset, "name": name}
 
+    def campaign_replay(self, identity, index):
+        manifest_path = self.download(identity, "campaign/campaign.json")
+        if self.snapshot(identity)["status"] != "passed":
+            raise ValueError("Campaign is not complete")
+        cases = read_json(manifest_path)["cases"]
+        if not index.isascii() or not index.isdecimal() or len(index) > 5 or int(index) >= len(cases):
+            raise ValueError("Unknown campaign mission")
+        case = cases[int(index)]
+        from .coastal_campaign import case_marker
+        root = manifest_path.parent
+        marker = read_json(case_marker(root, case))
+        if not marker or marker["case"] != case:
+            raise ValueError("Missing verified mission")
+        folder = (root / marker["bundle"]).resolve()
+        if folder.parent != root:
+            raise ValueError("Invalid mission directory")
+        from .coastal_campaign import wave_path
+        wave = wave_path(self.root / "coastal-fields", case[1])
+        return coastal_case_replay(folder, case[0], case[1], wave if wave.is_file() else None)
+
     def catalog(self):
         rows = read_json(self.core / "runs.json", [])
         available = {p.name.removesuffix(".jsonl.gz") for p in (self.core / "raw").glob("*.jsonl.gz")}
@@ -231,7 +326,8 @@ class Lab:
         tables = {name: csv_rows(self.core / f"{name}.csv") for name in
                   ("condition-summary", "paired-contrasts", "component-resources", "outage-diagnostics")
                   if (self.core / f"{name}.csv").exists()}
-        return {"schema": 1, "token": self.token, "design": self.design, "runs": rows,
+        return {"schema": 1, "coastal_jobs": True, "coastal_scenario_dates": True, "coastal_campaign": self.coastal_campaign_inputs(),
+                "token": self.token, "design": self.design, "runs": rows,
                 "available_traces": sorted(available), "tables": tables,
                 "warnings": read_json(self.core / "warning-summary.json", []),
                 "benchmark": read_json(self.core / "host-benchmark.json", {}),
@@ -304,6 +400,10 @@ class Lab:
         allowed = {"evidence.zip", "runs.json", "run-summary.csv", "provenance.json", "pipeline.json", "tests.log",
                    "error.log", "artifact-sha256.json", "test-result.json", "figures/paired-mission.png",
                    "figures/paired-mission.pdf", "figures/paired-mission.svg"}
+        if self.jobs[dataset]["action"] == "coastal":
+            allowed = {"coastal-replay.json", "evidence.zip", "artifact-sha256.json", "error.log"}
+        elif self.jobs[dataset]["action"] == "coastal-campaign":
+            allowed = {"campaign/campaign.json", "campaign/paired-contrasts.csv", "campaign/report.json", "error.log"}
         if name not in allowed:
             raise ValueError("Unknown job export")
         return self.root / dataset / name
@@ -372,7 +472,10 @@ def handler_for(lab):
                     record["provenance"] = read_json(lab.root / record["id"] / "provenance.json")
                     self.send(200, record)
                 elif url.path == "/api/trace":
-                    self.send(200, lab.trace(arg("dataset", "core"), arg("run")))
+                    if "case" in query:
+                        self.send(200, lab.campaign_replay(arg("dataset"), arg("case")))
+                    else:
+                        self.send(200, lab.trace(arg("dataset", "core"), arg("run")))
                 elif url.path == "/api/raw":
                     path = lab.run_path(arg("dataset", "core"), arg("run"))
                     self.send(200, path.read_bytes(), "application/gzip", path.name)
@@ -446,7 +549,7 @@ def serve_dashboard(args):
     try:
         server.serve_forever(poll_interval=.25)
     except KeyboardInterrupt:
-        print("Finishing queued experiments before shutdown…", flush=True)
+        print("Finishing queued experiments before shutdownâ€¦", flush=True)
     finally:
         server.server_close()
         lab.close()

@@ -74,13 +74,15 @@ window.LabConnection = (() => {
       document.getElementById("relay-password-label").hidden = true;
       document.getElementById("relay-password").hidden = true;
       document.getElementById("remote-disconnect").hidden = true;
-      panel.open = true;
+      panel.open = !config.relayUrl;
       if (config.relayUrl) {
         try {
           base = origin(config.relayUrl);
+          panel.hidden = true;
           document.getElementById("remote-form").hidden = true;
           document.getElementById("remote-status").textContent = text("remote.connecting");
         } catch (error) {
+          panel.open = true;
           document.getElementById("remote-status").textContent = error.message;
         }
       }

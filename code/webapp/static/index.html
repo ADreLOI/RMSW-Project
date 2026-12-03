@@ -11,6 +11,7 @@
     <script src="./i18n.js" defer></script>
     <script src="./config.js" defer></script>
     <script src="./connection.js" defer></script>
+    <script src="./coastal.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
   <body>
@@ -41,22 +42,26 @@
     </svg>
 
     <aside class="sidebar" id="sidebar" aria-label="Sections">
-      <a class="brand" href="#guide" aria-label="USV·PAC research lab, guide">
+      <a class="brand" href="#map" aria-label="USV·PAC">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <span class="brand-text"><b>USV·PAC</b><small data-i18n="brand.sub">Research lab · KTH II2202</small></span>
       </a>
       <nav aria-label="Main navigation">
-        <div class="nav-group" data-i18n="nav.group.simulate">Simulate</div>
+        <div class="nav-group" data-i18n="nav.group.simulate">Simulation</div>
+        <button class="nav-item" data-view="coastal"><svg><use href="#i-map" /></svg><span data-i18n="nav.coastal">Survey map</span></button>
+        <div class="nav-group" data-i18n="nav.group.results">Results</div>
+        <button class="nav-item" data-view="coastal-results"><svg><use href="#i-chart" /></svg><span data-i18n="nav.coastal-results">Mission results</span></button>
+        <button class="nav-item" data-view="coastal-radio"><svg><use href="#i-radio" /></svg><span data-i18n="nav.coastal-radio"></span></button>
+        <button class="nav-item" data-view="coastal-jobs"><svg><use href="#i-cpu" /></svg><span data-i18n="nav.coastal-jobs"></span></button>
+        <details id="study-archive"><summary data-i18n="nav.archive">Previous study</summary>
         <button class="nav-item" data-view="map" data-tour="nav-map"><svg><use href="#i-map" /></svg><span data-i18n="nav.map">Live map</span></button>
         <button class="nav-item" data-view="link"><svg><use href="#i-radio" /></svg><span data-i18n="nav.link">Radio link</span></button>
         <button class="nav-item" data-view="log"><svg><use href="#i-list" /></svg><span data-i18n="nav.log">Run log</span></button>
-        <div class="nav-group" data-i18n="nav.group.results">Results</div>
         <button class="nav-item" data-view="core"><svg><use href="#i-chart" /></svg><span data-i18n="nav.core">Core study</span></button>
         <button class="nav-item" data-view="extension"><svg><use href="#i-layers" /></svg><span data-i18n="nav.extension">Extension</span></button>
-        <div class="nav-group" data-i18n="nav.group.operate">Operate</div>
         <button class="nav-item" data-view="runs" data-tour="nav-runs"><svg><use href="#i-cpu" /></svg><span data-i18n="nav.runs">Runs &amp; jobs</span><span id="job-count" class="count">0</span></button>
-        <div class="nav-group" data-i18n="nav.group.learn">Learn</div>
-        <button class="nav-item" data-view="guide"><svg><use href="#i-book" /></svg><span data-i18n="nav.guide">Guide</span></button>
+        </details>
+        <div class="nav-group" data-i18n="nav.group.learn">Education</div>
         <button class="nav-item" data-view="presentation"><svg><use href="#i-present" /></svg><span data-i18n="nav.presentation">Presentation</span></button>
       </nav>
       <div class="sidebar-footer">
@@ -72,9 +77,10 @@
           </form>
           <p id="remote-status" aria-live="polite" data-i18n="remote.hint">Your password stays in this tab. Start the engine on your PC to run experiments.</p>
         </details>
-        <div class="engine"><span class="status-dot" id="engine-dot"></span><span id="connection" data-i18n="engine.connecting">Connecting to the Python engine…</span></div>
-        <p data-i18n="sidebar.note">The engine supplies recorded runs and live samples.</p>
-        <span class="authors">Andrea Lo Iacono · Ettore Mugisha Cirillo</span>
+        <div class="connection-cards" role="status" aria-live="polite">
+          <span id="engine-card" class="connection-card"></span>
+          <span id="relay-card" class="connection-card"></span>
+        </div>
       </div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
@@ -85,8 +91,6 @@
         <div class="run-status" id="run-status-bar" data-tour="run-status" aria-live="polite">
           <span class="chip dataset" id="hdr-dataset">—</span>
           <span class="chip policy" id="hdr-policy"><i class="policy-swatch"></i><b>—</b></span>
-          <span class="hdr-field"><small data-i18n="hdr.seed">Seed</small><b id="hdr-seed" class="num">—</b></span>
-          <span class="hdr-field"><small data-i18n="hdr.condition">Condition</small><b id="hdr-condition">—</b></span>
           <span class="hdr-field hdr-time"><small data-i18n="hdr.elapsed">Elapsed / timeout</small><b class="num"><span id="hdr-elapsed">00:00</span> / <span id="hdr-timeout">120:00</span></b>
             <span class="timeout-track" role="progressbar" aria-valuemin="0" aria-valuemax="7200" aria-valuenow="0" id="hdr-progress" data-i18n-aria="hdr.progress" aria-label="Elapsed simulated time toward the 7200 s timeout"><i id="hdr-progress-fill"></i><i id="hdr-progress-end" class="end-mark"></i></span>
           </span>
@@ -102,6 +106,106 @@
       </header>
 
       <main id="main" tabindex="-1">
+        <section id="view-coastal" class="view" aria-labelledby="coastal-title">
+          <div class="page-heading"><div><h1 id="coastal-title" data-i18n="nav.coastal">Coastal pilot</h1>
+          <p data-i18n="coastal.lead">Recorded survey missions in Boston Harbor on 2 June 2026. One calibration day, six strategies, two radio profiles.</p></div></div>
+          <div id="coastal-status" role="status"></div>
+          <div id="coastal-content" hidden>
+            <div class="lab-layout coastal-layout">
+              <article class="card map-card coastal-replay">
+                <header class="card-head"><div><span class="card-kicker" data-i18n="coastal.harbor">Boston Harbor</span><h2 id="coastal-map-name"></h2></div>
+                  <div class="coastal-heading-tools"><span class="chip" id="coastal-source"></span><button type="button" class="button secondary small" id="coastal-save-map" data-i18n-aria="map.save"><svg aria-hidden="true"><use href="#i-download"/></svg></button></div></header>
+                <figure class="coastal-chart">
+                  <div class="coastal-viewport">
+                    <canvas id="coastal-map" width="880" height="490" tabindex="0" role="img" aria-describedby="coastal-map-help"></canvas>
+                    <div class="coastal-zoom" role="group" data-i18n-aria="coastal.zoomControls">
+                      <button type="button" class="button secondary small" id="coastal-zoom-out" data-i18n-aria="coastal.zoomOut">−</button>
+                      <button type="button" class="button secondary small" id="coastal-zoom-in" data-i18n-aria="coastal.zoomIn">+</button>
+                      <button type="button" class="button secondary small" id="coastal-fit" data-i18n="coastal.fit"></button>
+                    </div>
+                  </div>
+                  <span class="sr-only" id="coastal-map-help" data-i18n="coastal.mapHelp"></span>
+                  <figcaption class="coastal-legend">
+                    <span class="survey-water" data-i18n="coastal.water"></span><span class="survey-observed" data-i18n="coastal.observed"></span><span class="survey-land" data-i18n="coastal.land"></span><span class="survey-outside" data-i18n="coastal.outside"></span>
+                    <span class="survey-a" data-i18n="coastal.boatA"></span><span class="survey-b" data-i18n="coastal.boatB"></span>
+                    <span class="survey-waves" data-i18n="coastal.wavesLayer"></span>
+                    <span class="survey-current" data-i18n="coastal.currentLayer"></span>
+                    <label id="coastal-preview-clock" hidden><span data-i18n="coastal.previewClock"></span> <output id="coastal-preview-time"></output><input id="coastal-weather-time" type="range" min="0" max="450" step="1" value="0" data-i18n-aria="coastal.previewClock" /></label>
+                    <small id="coastal-water-legend" aria-live="polite"></small><small id="coastal-geography"></small>
+                  </figcaption>
+                </figure>
+                <div class="coastal-playback"><button type="button" class="play-button" id="coastal-play"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+                  <label class="coastal-seek"><span class="sr-only" data-i18n="coastal.time">Simulated time</span><input id="coastal-time" type="range" min="0" max="0" value="0"></label>
+                  <output id="coastal-clock" for="coastal-time" class="mono"></output>
+                  <select id="coastal-speed" data-i18n-aria="coastal.speed"><option>15×</option><option selected>60×</option><option>150×</option><option>600×</option></select>
+                  <button type="button" class="icon-button" id="coastal-rewind" data-i18n-aria="coastal.rewind"><svg aria-hidden="true"><use href="#i-restart"/></svg></button></div>
+              </article>
+              <aside class="card setup-card coastal-setup">
+                <div><span class="card-kicker" data-i18n="coastal.settings"></span><h2 data-i18n="coastal.scenario"></h2></div>
+                <label class="field"><span data-i18n="coastal.area">Survey area</span><select id="coastal-site"><option value="rainsford">Rainsford Island</option><option value="the-narrows">The Narrows</option></select></label>
+                <label class="field"><span data-i18n="coastal.radio">Radio profile</span><select id="coastal-radio"><option value="2.4">2.412 GHz</option><option value="5">5.240 GHz</option></select></label>
+                <label class="field coastal-day-field"><span data-i18n="coastal.scenarioDay"></span><select id="coastal-date"></select></label>
+                <label class="field coastal-policy-field"><span data-i18n="coastal.policy">Strategy</span><select id="coastal-policy"><option>S1</option><option>S2</option><option>S3</option><option>S4-P</option><option selected>S4-T</option><option>S5</option></select></label>
+                <label class="field coastal-report-filter"><span data-i18n="coastal.reportSource"></span><select id="coastal-report-source"><option value="" data-i18n="coastal.noCampaign"></option></select></label>
+                <p id="coastal-method" class="setup-note"></p>
+                <details id="coastal-batch-picker" hidden><summary data-i18n="coastal.batchReplay"></summary>
+                  <label class="field"><span data-i18n="coastal.batch"></span><select id="coastal-batch"></select></label>
+                  <button class="button secondary small" id="coastal-open-case" data-i18n="coastal.openCase"></button>
+                  <output role="status" id="coastal-case-status"></output>
+                </details>
+                <button class="button secondary small" id="coastal-back-pilot" hidden data-i18n="coastal.backPilot"></button>
+                <button class="button primary coastal-run-action" id="coastal-run" disabled><svg aria-hidden="true"><use href="#i-play" /></svg><span data-i18n="coastal.launch"></span></button>
+                <output class="setup-note coastal-run-action" id="coastal-job-status" role="status"></output>
+                <button class="button secondary small" id="coastal-open-job" hidden data-i18n="coastal.openJob"></button>
+                <button class="button secondary coastal-run-action" id="coastal-campaign" disabled aria-describedby="coastal-campaign-status" data-i18n="coastal.launchCampaign"></button>
+                <output class="setup-note coastal-run-action" id="coastal-campaign-status" role="status"></output>
+              </aside>
+            </div>
+            <div class="kpi-grid coastal-kpis coastal-replay">
+              <div class="kpi"><span class="kpi-label" data-i18n="coastal.sonar"></span><strong id="coastal-covered"></strong><small id="coastal-cell-count"></small></div>
+              <div class="kpi"><span class="kpi-label" data-i18n="coastal.separation"></span><strong id="coastal-distance"></strong><small data-i18n="coastal.atFrame"></small></div>
+              <div class="kpi"><span class="kpi-label" data-i18n="coastal.full"></span><strong id="coastal-full-time"></strong><small data-i18n="coastal.finalResult"></small></div>
+            </div>
+            <div class="coastal-boats coastal-replay">
+              <article class="card" id="coastal-boat-a"><h3 data-i18n="coastal.boatA"></h3><dl></dl></article>
+              <article class="card" id="coastal-boat-b"><h3 data-i18n="coastal.boatB"></h3><dl></dl></article>
+            </div>
+            <p class="coastal-analysis mono" id="coastal-result-source"></p>
+            <figure class="card coastal-figure coastal-analysis">
+              <figcaption><div class="coastal-heading-tools"><h2 id="coastal-graph-title"></h2><button class="button secondary small chart-export" data-chart="coastal-history" data-i18n-aria="export.paper"><svg aria-hidden="true"><use href="#i-download"/></svg></button></div><p id="coastal-history-note"></p></figcaption>
+              <svg id="coastal-history" viewBox="0 0 760 145" role="img" tabindex="0" aria-describedby="coastal-chart-readout"></svg>
+              <output class="mono" id="coastal-chart-readout"></output>
+            </figure>
+            <article class="card coastal-radio-only"><h2 data-i18n="coastal.radioLog"></h2><p id="coastal-log-note"></p>
+              <div class="coastal-table"><table><thead><tr><th data-i18n="coastal.outageStart"></th><th data-i18n="coastal.outageEnd"></th><th data-i18n="coastal.duration"></th></tr></thead><tbody id="coastal-outages"></tbody></table></div>
+            </article>
+            <div class="coastal-results">
+              <p id="coastal-report-status" role="status" class="source-strip"></p>
+              <div id="coastal-report-body">
+                <div class="segmented coastal-report-tabs" role="group" data-i18n-aria="nav.coastal-results"><button type="button" aria-controls="coastal-panel-survey" aria-pressed="true" data-report-tab="survey" data-i18n="coastal.survey"></button><button type="button" aria-controls="coastal-panel-cost" aria-pressed="false" data-report-tab="cost" data-i18n="coastal.cost"></button><button type="button" aria-controls="coastal-panel-predictions" aria-pressed="false" data-report-tab="predictions" data-i18n="coastal.predictions"></button></div>
+                <section id="coastal-panel-survey">
+                <article class="card chart-card"><header class="card-head"><h2 data-i18n="coastal.outcomes"></h2></header>
+                  <div class="coastal-table"><table><thead><tr><th scope="col" data-i18n="coastal.policy"></th><th scope="col" data-i18n="coastal.successRatio"></th><th scope="col" data-i18n="coastal.successTime"></th><th scope="col" data-i18n="coastal.coverage"></th><th scope="col" data-i18n="coastal.pairedMinutes"></th></tr></thead><tbody id="coastal-rows"></tbody></table></div></article>
+                <div id="coastal-report-charts" class="coastal-report-grid"></div>
+                  <article class="card chart-card" id="coastal-ci-card" hidden><header class="card-head"><h2 data-i18n="coastal.pairedCi"></h2><button class="icon-button chart-export" data-chart="coastal-ci" data-i18n-aria="export.paper"><svg><use href="#i-download"/></svg></button></header><div class="chart" id="coastal-ci"></div></article>
+                </section>
+                <section id="coastal-panel-cost" hidden>
+                  <article class="card"><header class="card-head"><h2 data-i18n="coastal.interruptedWork"></h2></header>
+                    <p data-i18n="coastal.interruptedWorkNote"></p>
+                    <div class="coastal-table"><table><thead><tr><th scope="col" data-i18n="coastal.policy"></th><th scope="col" data-i18n="coastal.daysWithOutage"></th><th scope="col" data-i18n="coastal.daysWithInterruption"></th><th scope="col" data-i18n="coastal.interruptionTime"></th></tr></thead><tbody id="coastal-work-interruptions"></tbody></table></div>
+                  </article><div id="coastal-cost-charts" class="coastal-report-grid"></div></section>
+                <section id="coastal-panel-predictions" hidden>
+                  <div id="coastal-warning-charts" class="coastal-report-grid"></div>
+                  <article class="card chart-card"><header class="card-head"><h2 data-i18n="coastal.sameRoute"></h2><button id="coastal-reference-export" class="icon-button chart-export" data-chart="coastal-reference-chart" data-i18n-aria="export.paper"><svg><use href="#i-download"/></svg></button></header>
+                    <p class="footnote" id="coastal-reference-note"></p><div class="chart" id="coastal-reference-chart"></div>
+                    <div class="coastal-table"><table><thead><tr><th data-i18n="coastal.predictor"></th><th data-i18n="coastal.hits"></th><th data-i18n="coastal.misses"></th><th data-i18n="coastal.falseAlarms"></th><th data-i18n="coastal.precision"></th><th data-i18n="coastal.recall"></th><th data-i18n="coastal.leadTime"></th></tr></thead><tbody id="coastal-reference-rows"></tbody></table></div></article>
+                <article class="card chart-card"><header class="card-head"><h2 data-i18n="coastal.forecastTable"></h2></header>
+                  <div class="coastal-table"><table><thead><tr><th scope="col" data-i18n="coastal.policy"></th><th scope="col" data-i18n="coastal.hits"></th><th scope="col" data-i18n="coastal.misses"></th><th scope="col" data-i18n="coastal.falseAlarms"></th><th scope="col" data-i18n="coastal.leadTime"></th><th scope="col" data-i18n="coastal.reserveHits"></th></tr></thead><tbody id="coastal-forecasts"></tbody></table></div>
+                  <p class="footnote" data-i18n="coastal.forecastScope"></p></article></section>
+              </div>
+            </div>
+          </div>
+        </section>
         <!-- LIVE MAP -->
         <section id="view-map" class="view" aria-labelledby="map-title">
           <div class="page-heading">
@@ -626,6 +730,7 @@
             </div>
           </div>
           <div class="deck-picker" id="deck-picker" role="group" data-i18n-aria="pres.decks" aria-label="Presentations by scheduled event"></div>
+          <p id="deck-empty" class="empty" hidden data-i18n="pres.empty">No slides yet.</p>
           <div class="deck" id="deck" tabindex="0" data-i18n-aria="pres.deck" aria-label="Slide deck; use the arrow keys">
             <div class="deck-head"><span class="wordmark">USV·PAC</span><span class="deck-section" id="deck-section"></span><span class="deck-count mono" id="slide-number">01 / 07</span></div>
             <div class="deck-body" id="slide-content"></div>

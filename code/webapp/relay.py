@@ -13,7 +13,7 @@ from aiohttp import BasicAuth, WSMsgType, web
 
 from webapp import STATIC_DIR as WEB
 API = {"catalog", "extension", "figure", "trace", "raw", "jobs", "job", "download"}
-ASSETS = {"index.html", "i18n.js", "app.js", "connection.js", "config.js", "tokens.css", "style.css", "favicon.svg"}
+ASSETS = {"index.html", "i18n.js", "app.js", "connection.js", "config.js", "coastal.js", "coastal-pilot.json", "tokens.css", "style.css", "favicon.svg"}
 CHUNK = 64 * 1024
 
 

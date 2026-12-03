@@ -126,7 +126,7 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_local_launcher_without_password_serves_assets_and_live(self):
         self.relay.password = None
-        for path in ("/", "/config.js", "/connection.js"):
+        for path in ("/", "/config.js", "/connection.js", "/coastal.js", "/coastal-pilot.json"):
             response = await self.client.get(path)
             self.assertEqual(response.status, 200)
         socket = await self.client.ws_connect("/live", origin=self.origin)
