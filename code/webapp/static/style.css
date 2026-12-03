@@ -402,6 +402,28 @@ tr.selected { background: var(--accent-soft); }
 .slide-list .policy-swatch { background: var(--c); }
 .slide-chart { min-height: 0; }
 .slide-chart svg { width: 100%; height: auto; display: block; max-height: 30cqi; }
+.dec-cover-map { width: 100%; max-height: 27cqi; object-fit: contain; }
+.dec-maps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2cqi; }
+.dec-maps figure { margin: 0; }
+.dec-maps img, .dec-grid { display: block; width: 100%; height: 15cqi; object-fit: contain; }
+.dec-grid { width: min(100%, 25cqi); aspect-ratio: 20 / 12; height: auto; margin: auto;
+  background-image: linear-gradient(to right, #a5b8c5 1px, transparent 1px), linear-gradient(to bottom, #a5b8c5 1px, transparent 1px);
+  background-size: 5% 8.33333%; border: 1px solid #a5b8c5; }
+.dec-maps figcaption { text-align: center; padding-top: .5em; font-weight: 600; }
+.dec-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.dec-table th, .dec-table td { text-align: start; padding: .5em .65em; border-bottom: 1px solid var(--border); }
+.dec-table th { color: var(--muted-foreground); }
+.dec-queue-bars { display: block; width: 100%; max-height: 34vh; }
+body:not([data-view="coastal-results"]) #coastal-exhibits { display: none; }
+#coastal-exhibits { margin-bottom: 1.2rem; }
+#coastal-exhibits details { border-top: 1px solid var(--border); padding: .8rem 0; }
+#coastal-exhibits summary { cursor: pointer; font-weight: 600; }
+.coastal-exhibit-content { container-type: inline-size; overflow-x: auto; }
+.coastal-exhibit-content .slide-lead, .coastal-exhibit-content .slide-note { margin: .8rem 0; }
+.coastal-exhibit-content .dec-table { min-width: 24rem; }
+.coastal-exhibit-content img { max-width: 100%; }
+.coastal-exhibit-content .seminar-figure img { width: 100%; height: auto; max-height: none; }
+.coastal-exhibit-downloads { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
 .seminar-figure { margin: 0; }
 .seminar-figure img { width: 100%; height: auto; max-height: 32cqi; object-fit: contain; }
 .seminar-evidence { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
@@ -626,6 +648,13 @@ body[data-view="coastal-results"] .coastal-replay, body[data-view="coastal"] .co
 #coastal-map { display: block; width: 100%; height: auto; touch-action: none; background: #f6f9fa; }
 .coastal-figure figcaption { margin-top: .5rem; }
 .coastal-table { overflow-x: auto; }
+#coastal-review details { padding: .8rem 0; border-top: 1px solid var(--border); }
+#coastal-review summary { font-weight: 600; cursor: pointer; }
+#coastal-review details p { margin: .7rem 0; }
+#coastal-review figure { margin: 1rem 0; }
+#coastal-review figcaption { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+#coastal-review img { display: block; width: 100%; max-width: 62rem; height: auto; margin: auto; }
+#coastal-review .coastal-table table { table-layout: auto; }
 .coastal-table table { width: 100%; border-collapse: collapse; }
 .coastal-table th, .coastal-table td { text-align: left; padding: .6rem; border-bottom: 1px solid #d6dee6; }
 .coastal-table tr.selected { background: #e8f1ff; }

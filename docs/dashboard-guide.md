@@ -158,6 +158,8 @@ Full-study bundles use `--preset full` without `--request`. Hash verification ch
 
 ## Files and troubleshooting
 
+Open **Coastal results** (`#coastal-results`) for the figures and tables used in the 4 December tutor presentation. Each comparison expands to show the same evidence, conditions and interpretation as its slide in `?deck=december#presentation`. Tables download as CSV, the queue chart as SVG, and survey maps and the primary figure as PNG. The language selector applies to the evidence and its exports. The campaign review further down the page includes the six coastal figures used in the report.
+
 Redraw the report figures in the shared style with `python code/simulator/scripts/build_figures.py`; it reads only retained CSV/JSON summaries, so plotted values cannot change. Colours come from `web/tokens.css` through `usv_sim/plotstyle.py`. Regenerate the report's four outcome/contrast tables and appendix resource tables from the retained data with `python code/simulator/scripts/build_report.py` from the repository root. It checks the complete matrix, records input/output hashes, and writes only generated tables. Prose, bibliography and template files remain edited sources. `python code/simulator/scripts/package_report.py --output <new.zip>` creates a paper-only Overleaf package with source hashes. Inspect/back up live Overleaf before synchronizing, then compile and inspect the PDF; ZIP creation alone does not verify the live draft.
 
 - `AGENTS.md`: scientific rules and essential commands for any coding tool.

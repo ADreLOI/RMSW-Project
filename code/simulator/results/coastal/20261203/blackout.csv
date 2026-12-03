@@ -1,0 +1,7 @@
+Site,Policy,Onset (s),Short (s),Long (s),Long − short (min),Relative to S2 (min)
+Rainsford,S2,550,7,34,0.0,0.0
+Rainsford,S3,550,7,34,0.0,0.0
+Rainsford,S4-T,550,7,34,0.0,0.0
+The Narrows,S2,475,9,98,-7.372,0.0
+The Narrows,S3,475,9,98,0.0,7.372
+The Narrows,S4-T,475,9,98,-7.372,0.0

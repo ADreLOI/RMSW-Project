@@ -1,0 +1,11 @@
+Site,Kernel,CPU (µs/call),Python (B)
+Rainsford,allocation,106.812,23352
+Rainsford,insertion,1.788,196
+Rainsford,reconciliation,0.194,0
+Rainsford,S4-P,13.351,728
+Rainsford,S4-T,26.703,1088
+The Narrows,allocation,244.141,30248
+The Narrows,insertion,4.292,224
+The Narrows,reconciliation,0.417,0
+The Narrows,S4-P,30.518,728
+The Narrows,S4-T,34.332,1088

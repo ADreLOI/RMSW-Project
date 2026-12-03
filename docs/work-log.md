@@ -2,6 +2,14 @@
 
 Record completed work, actual checks, evidence locations and remaining limits here. Entries describe work done; proposed research changes belong in a separate decision record until implemented and evaluated.
 
+## 3 December 2026 — Tutor questions on the coastal experiment
+
+Reconstructed per-boat mean and peak queue occupancy for the 420 primary coastal recordings at 2.4 GHz. Checked compressed event hashes, sampled duration, completed passes and terminal queue accounting. The December deck now traces policy origins and pairs the two 27 November questions with coastal queue and radio tables. Duration and revision slides use the 42-date archive. Verified the 16 slide renderers in English and Italian, including their labels and image paths, without an engine. See [methods and reproduction](estensioni-costiere.md).
+
+## 3 December 2026 — Coastal energy and harbour return
+
+Reconstructed both terminal positions and task intervals from all 924 primary event archives after checking their compressed SHA-256. Cross-checked elapsed time, fleet waiting, sonar success and MAC bytes against the primary table. Verified the retained NOAA raster digest before reporting water-grid approach distances. Evaluated three offline electrical scenarios, checking boat bounds and reserve classifications, and used the completed 2,352-case archive for the radio comparisons. The [methods and results](consumi-missioni-costiere.md) link the mission and paired tables under `code/simulator/results/coastal/20261203-energy/`. Reopened the workbook and verified its sheet dimensions. The totals cover motors, radio and one board per boat. The final unmodelled approach to the physical dock is 25 or 46 metres, depending on site.
+
 ## 2 December 2026 - Coastal results and seminar review
 
 The results page separates survey outcomes, coordination costs and blackout prediction. The June pilot provides 22 matched survey cases and four independently verified fixed-route radio probes. Completed evaluation jobs export case-level report data and mean paired differences alongside the existing median contrasts. Local job history and replay controls reuse the archived dashboard components. The meeting follow-up and limits of the pilot are recorded in `misure-esperimento-costiero.md`. The 20 dashboard and 14 coastal tests passed. The chart data and three section controls were exercised on both sites, radios and languages. The bootstrap strata matched the frozen wave calendar. The local dashboard serves the updated files. Interactive browser layout and a complete evaluation campaign were not verified.
@@ -474,3 +482,18 @@ in an unrestricted environment and GitHub Actions before merging to main.
 The coastal results view reads a single evaluation job. June calibration replays stay on the map. The date selector and spatial layers use the recorded window. Both predictor variants are scored against the same recorded S1 trajectory for each site/date/radio. The launcher waits for the 42 verified SWAN inputs before submitting the 924 missions to the local Docker engine.
 
 Mission history now labels the run ID and shows the percentage beside the progress bar. The coastal campaign also displays its verified mission count in Italian and English. Checked the JavaScript syntax and opened the local dashboard in Edge during the existing campaign. The row showed 316 of 924 missions verified (34.2%).
+
+## Coastal follow-up on 3 December 2026
+
+Verified 126 supplementary simulations on six site–date blocks. The eighteen nominal controls reproduced primary sonar time, end time and MAC traffic. Archived the per-mission results, component benchmarks, seven tables and six bilingual figures. Verified the archived results and chart links in Edge in both languages with the engine offline. The separate final report uses the English figures and a generated mission-time table. The [protocol](estensioni-costiere.md) explains how to reproduce each intervention.
+## Tutor meeting on 4 December 2026
+
+The bilingual December presentation has 14 slides at `?deck=december#presentation`. It opens with the engine offline and uses the existing deck controls. The maps show the target and emerged-land strips from the dashboard's June pilot geometry. Figures and tables refer to the 924 coastal missions, the 168 shared forecast routes and the separate 126-run sensitivity study.
+
+On the strategies' own routes, 71 of 443 timely motion warnings and 16 of 78 timely persistence warnings led to confirmed reserves. The queue slide counts dates with a positive verified `no_pass_offline` value and reports boat-minutes summed over both boats. Rechecked these numbers against the primary archive. Traversed every slide in Edge in English and Italian at desktop and narrow widths and in presentation focus. The simulator and the report were unchanged for this presentation.
+
+Added an offline two-state WAM-V battery budget in `usv_sim.battery`. The user supplies working and waiting electrical loads. Two unit tests check fleet totals, individual bounds and capacity classifications. A CLI check processed all 924 archived coastal missions using illustrative loads. The output is a sensitivity estimate for the survey window. Neither the frozen mission trajectories nor the archived scientific results were regenerated.
+
+Started the 42-date sensitivity extension with S2, S3 and both predictors, 2,352 cases on the 2.4 GHz profile. Its change-of-plan intervention triggers at half the sonar target covered. Reconstructing the Rainsford S2 recording from 2 July gave a trigger at 3,657 seconds, with 49 unfinished withdrawn passes in both notification arms. The launcher checks the 336 nominal controls against the primary archive and records case hashes. Separate raw output and compact export paths are in the [protocol](estensioni-costiere.md).
+
+The revised 16-slide December presentation and Coastal results now share ten exhibits. The presentation goes from the synthetic study to the coastal design and sources, then covers the research questions and tutor follow-ups. A bilingual component check rendered every slide, compared the ten exhibit bodies, exercised the seven CSV and one SVG export callbacks and verified the three linked PNG assets. The six English coastal figures referenced by the separate report match the dashboard files by SHA-256. Full-screen layout and interactive browser downloads were not rechecked for this revision.

@@ -109,6 +109,11 @@
         <section id="view-coastal" class="view" aria-labelledby="coastal-title">
           <div class="page-heading"><div><h1 id="coastal-title" data-i18n="nav.coastal">Coastal pilot</h1>
           <p data-i18n="coastal.lead">Recorded survey missions in Boston Harbor on 2 June 2026. One calibration day, six strategies, two radio profiles.</p></div></div>
+          <article id="coastal-exhibits" class="card">
+            <header class="card-head"><h2 data-i18n="coastal.exhibitsTitle"></h2></header>
+            <p data-i18n="coastal.exhibitsScope"></p>
+            <div id="coastal-exhibit-list"></div>
+          </article>
           <div id="coastal-status" role="status"></div>
           <div id="coastal-content" hidden>
             <div class="lab-layout coastal-layout">
@@ -180,6 +185,11 @@
               <div class="coastal-table"><table><thead><tr><th data-i18n="coastal.outageStart"></th><th data-i18n="coastal.outageEnd"></th><th data-i18n="coastal.duration"></th></tr></thead><tbody id="coastal-outages"></tbody></table></div>
             </article>
             <div class="coastal-results">
+              <article id="coastal-review" class="card chart-card">
+                <header class="card-head"><h2 data-i18n="coastal.reviewTitle"></h2></header>
+                <p data-i18n="coastal.reviewScope"></p>
+                <div id="coastal-review-sections"></div>
+              </article>
               <p id="coastal-report-status" role="status" class="source-strip"></p>
               <div id="coastal-report-body">
                 <div class="segmented coastal-report-tabs" role="group" data-i18n-aria="nav.coastal-results"><button type="button" aria-controls="coastal-panel-survey" aria-pressed="true" data-report-tab="survey" data-i18n="coastal.survey"></button><button type="button" aria-controls="coastal-panel-cost" aria-pressed="false" data-report-tab="cost" data-i18n="coastal.cost"></button><button type="button" aria-controls="coastal-panel-predictions" aria-pressed="false" data-report-tab="predictions" data-i18n="coastal.predictions"></button></div>

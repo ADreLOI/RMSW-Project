@@ -2,3 +2,11 @@
 from pathlib import Path
 
 STATIC_DIR = Path(__file__).parent / "static"
+REVIEW_ASSETS = {
+    "coastal-review/review.json", "coastal-review/primary.json",
+    "coastal-review/survey-rainsford.png", "coastal-review/survey-the-narrows.png",
+} | {
+    f"coastal-review/{figure}-{lang}.png"
+    for figure in ("primary", "deadline", "duration", "power", "orders", "kernels")
+    for lang in ("en", "it")
+}

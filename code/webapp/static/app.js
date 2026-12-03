@@ -1407,7 +1407,7 @@ const SCHEDULE = [
   { from: "2026-12-04", to: "2026-12-04", deck: "december" },
 ];
 const DECKS = {
-  december: { slides: [] },
+  december: { section: "dec.section.", slides: ["opening","maps","environment","channel","design","sources","rqone","rqtwo","rqthree","followup","duration","queue","revision","memory","cost","closing"] },
   checkpoint: { section: "cp.section.", slides: ["recap", "policies", "algorithm", "data", "results", "warning", "procedure", "next"] },
   // The 27 October results deck, kept as the draft of the final presentation.
   final: { section: "pres.section.", slides: ["title", "question", "mechanism", "link", "outcome", "extension", "reproduce"] },
@@ -1624,10 +1624,85 @@ function seminarSlide(key, completed, figureKey = state.seminarFigure) {
   }[key]();
 }
 
+function coastalExhibit(key) {
+  const copy = (i) => esc(t('dec.' + key + '.' + i));
+  const lead = (i) => '<p class="slide-lead reveal">' + copy(i) + '</p>';
+  const note = (i) => '<p class="slide-note">' + copy(i) + '</p>';
+  const table = (headers, rows) => '<table class="dec-table"><thead><tr>' + headers.map(i =>
+    '<th scope="col">' + copy(i) + '</th>').join('') + '</tr></thead><tbody>' + rows.map(row =>
+    '<tr>' + row.map(value => '<td>' + value + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+  const number = (n, digits = 0) => n.toLocaleString(locale(), { maximumFractionDigits: digits });
+  const bars = (values, max) => '<svg class="dec-queue-bars" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 174" role="img" aria-label="' +
+    copy(1) + '"><title>' + copy(1) + '</title><desc>' + copy(2) +
+    '</desc><rect width="640" height="174" rx="4" fill="#ffffff"/><g font-family="Arial, sans-serif" font-size="16" fill="#163345">' +
+    values.map(([label,value], index) => {
+      const y = 10 + index * 33;
+      return '<text x="12" y="' + (y+15) + '">' + label + '</text><rect x="76" y="' + y +
+        '" width="500" height="18" rx="2" fill="#e1e9eb"/><rect x="76" y="' + y + '" width="' +
+        (500*value/max) + '" height="18" rx="2" fill="#167976"/><text x="625" text-anchor="end" y="' +
+        (y+15) + '">' + number(value) + '</text>';
+    }).join('') + '</g></svg>';
+  const plot = (file) => '<figure class="slide-chart seminar-figure"><img src="./coastal-review/' +
+    file + '-' + I18N.lang + '.png" alt="' + copy(2) + '"><figcaption class="slide-caption">' + copy(2) + '</figcaption></figure>';
+  if (key === 'maps') {
+    const panel = (image, name) => '<figure><img src="./coastal-review/survey-' + image + '.png" alt=""><figcaption>' + name + '</figcaption></figure>';
+    return '<div class="dec-maps"><figure><div class="dec-grid"></div><figcaption>' + copy(3) +
+      ' · 20 × 12</figcaption></figure>' + panel('rainsford', 'Rainsford Island') + panel('the-narrows', 'The Narrows') +
+      '</div><p class="slide-caption">' + copy(4) + '</p>' + lead(2);
+  }
+  if (key === 'sources') return table([2,3],[
+    ['S1 / S2 / S3',copy(4)],
+    ['S4-P · <a href="https://otexts.com/fpp3/simple-methods.html">Hyndman &amp; Athanasopoulos</a>',copy(5)],
+    ['S4-T · <a href="https://doi.org/10.1016/j.adhoc.2022.103014">Parasuraman et al.</a>',copy(6)],
+    ['S5 · <a href="https://arxiv.org/abs/2309.13494">da Silva et al.</a>',copy(7)]
+  ]) + note(8);
+  if (key === 'rqone') return lead(2) + table([3,4,5,6],[
+    ['Rainsford','S2','42/42',number(136.5,1)],['Rainsford','S4-T','42/42',number(136.5,1)],
+    ['The Narrows','S2','17/42',number(368.0,1)],['The Narrows','S4-T','40/42',number(353.2,1)]
+  ]) + note(7);
+  if (key === 'rqtwo') return plot('primary') + note(3);
+  if (key === 'duration') return lead(2) + table([4,5,6],[
+    ['Rainsford','0 s','0 s'],['The Narrows',number(-332)+' s',number(-332.24,2)+' s']
+  ]) + note(3);
+  if (key === 'rqthree') return lead(2) + table([3,4,5],[
+    [copy(6),number(100),number(17)],[copy(7),number(1109),number(915)]
+  ]) + note(8);
+  if (key === 'revision') return lead(2) + table([5,6,7],[
+    ['S2','29/42','0'],['S3','42/42','0'],['S4-P','31/42','0'],['S4-T','41/42','0']
+  ]) + note(4);
+  if (key === 'queue') return lead(2) + bars([['S2',30],['S3',0],['S4-P',30],['S4-T',11],['S5',4]],42) + note(3);
+  if (key === 'memory') return lead(2) + table([3,4,5,6],[
+    ['S2',number(.62,2),'1','4 B'],['S3',number(38.98,2),'137','548 B'],
+    ['S4-P',number(.67,2),'11','44 B'],['S4-T',number(18.09,2),'70','280 B']
+  ]) + note(7);
+  if (key === 'cost') return lead(2) + table([4,5,6,7,8],[
+    ['S2','17/42',number(417.7,1),number(7.28,2),number(.459,3)],
+    ['S3','42/42',number(367.8,1),number(6.42,2),number(.405,3)],
+    ['S4-P','20/42',number(412.8,1),number(7.20,2),number(.454,3)],
+    ['S4-T','40/42',number(366.7,1),number(6.41,2),number(.404,3)]
+  ]) + note(3);
+}
+
+function decemberSlide(key) {
+  const copy = (i) => esc(t('dec.' + key + '.' + i));
+  const title = '<h2 class="slide-h reveal">' + copy(1) + '</h2>';
+  const exhibit = coastalExhibit(key);
+  if (exhibit) return title + exhibit;
+  const lead = (i) => '<p class="slide-lead reveal">' + copy(i) + '</p>';
+  const list = (first) => '<ul class="slide-list reveal">' + [first, first + 2, first + 4].map(
+    i => '<li><b>' + copy(i) + '</b>' + copy(i + 1) + '</li>').join('') + '</ul>';
+  if (key === 'opening') return '<div class="slide-title-grid"><div><p class="slide-kicker">KTH · II2202</p><h2 class="slide-hero">' +
+    copy(1) + '</h2>' + lead(2) + '<p class="slide-authors">Andrea Lo Iacono · Ettore Mugisha Cirillo</p></div>' +
+    '<img class="dec-cover-map" src="./coastal-review/survey-the-narrows.png" alt="The Narrows"></div>';
+  if (key === 'environment') return title + list(2) + '<p class="slide-caption"><a href="https://doi.org/10.3390/jmse7090290">Yamamoto et al. (2019)</a> · <a href="https://doi.org/10.1029/98JC02622">Booij et al. (1999)</a></p>';
+  if (['channel','closing'].includes(key)) return title + list(2);
+  if (['design','followup'].includes(key)) return title + lead(2) + list(3);
+}
+
 function renderSlide() {
   renderDeckPicker();
   const empty = !deckSlides().length;
-  const showSlides = !empty && Boolean(state.catalog);
+  const showSlides = !empty && (state.deck === "december" || Boolean(state.catalog));
   const notice = $("deck-empty");
   notice.hidden = showSlides;
   notice.textContent = t(empty ? "pres.empty" : "pres.waitForData");
@@ -1636,7 +1711,7 @@ function renderSlide() {
     control.hidden = !showSlides;
   }
   if (!showSlides) return;
-  const d = state.catalog, all = d.runs, completed = (p) => all.filter((r) => r.policy === p && r.complete).length;
+  const d = state.catalog, all = d?.runs || [], completed = (p) => all.filter((r) => r.policy === p && r.complete).length;
   const SLIDES = deckSlides(), deck = DECKS[state.deck];
   const key = SLIDES[state.slide], ext = state.ext;
   const clone = (id) => $(id)?.innerHTML || `<div class="empty small">${esc(t("pres.openView"))}</div>`;
@@ -1652,7 +1727,13 @@ function renderSlide() {
   $("slide-number").textContent = `${String(state.slide + 1).padStart(2, "0")} / ${String(SLIDES.length).padStart(2, "0")}`;
   $("deck-section").textContent = t(`${deck.section}${key}`);
   $("deck-progress").style.width = `${(100 * (state.slide + 1)) / SLIDES.length}%`;
-  $("slide-content").innerHTML = state.deck === "seminar" ? seminarSlide(key, completed) : state.deck === "final" ? body() : checkpointSlide(key, completed);
+  const slidesForDeck = {
+    december: () => decemberSlide(key),
+    seminar: () => seminarSlide(key, completed),
+    final: () => body(),
+    checkpoint: () => checkpointSlide(key, completed),
+  };
+  $("slide-content").innerHTML = slidesForDeck[state.deck]();
   $("slide-content").querySelectorAll("[data-seminar-chart]").forEach(loadSeminarFigure);
   $("slide-content").querySelectorAll("[data-seminar-mission]").forEach(loadSeminarMission);
   $("slide-content").querySelectorAll(".reveal").forEach((e, i) => e.style.setProperty("--i", i));

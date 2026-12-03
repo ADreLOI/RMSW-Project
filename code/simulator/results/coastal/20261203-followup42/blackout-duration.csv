@@ -1,0 +1,9 @@
+site,policy,paired_dates,mean_long_minus_short_s,median_long_minus_short_s,mean_duration_effect_relative_to_S2_s,days_long_slower,days_long_faster
+rainsford,S2,42,0,0.0,0,0,0
+rainsford,S3,42,0,0.0,0,0,0
+rainsford,S4-P,42,0,0.0,0,0,0
+rainsford,S4-T,42,0,0.0,0,0,0
+the-narrows,S2,42,-332,-525.5,0,20,22
+the-narrows,S3,42,0,0.0,332,0,0
+the-narrows,S4-P,42,-332,-525.5,0,20,22
+the-narrows,S4-T,42,-332.23809523809524,-525.5,-0.23809523809523808,19,22

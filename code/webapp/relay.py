@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import BasicAuth, WSMsgType, web
 
-from webapp import STATIC_DIR as WEB
+from webapp import REVIEW_ASSETS, STATIC_DIR as WEB
 API = {"catalog", "extension", "figure", "trace", "raw", "jobs", "job", "download"}
 ASSETS = {"index.html", "i18n.js", "app.js", "connection.js", "config.js", "coastal.js", "coastal-pilot.json", "tokens.css", "style.css", "favicon.svg"}
 CHUNK = 64 * 1024
@@ -213,7 +213,7 @@ class Relay:
 
     async def asset(self, request):
         name = request.match_info["name"] or "index.html"
-        if name not in ASSETS and not re.fullmatch(r"fonts/[\w-]+\.(ttf|woff2|txt)", name):
+        if name not in ASSETS and name not in REVIEW_ASSETS and not re.fullmatch(r"fonts/[\w-]+\.(ttf|woff2|txt)", name):
             raise web.HTTPNotFound()
         return web.FileResponse(WEB / name, headers={
             "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff",

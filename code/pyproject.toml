@@ -27,4 +27,4 @@ package-dir = {usv_sim = "simulator/usv_sim", webapp = "webapp"}
 
 [tool.setuptools.package-data]
 usv_sim = ["coastal_data/*.npz", "coastal_data/*.json"]
-webapp = ["static/*.html", "static/*.css", "static/*.js", "static/*.json", "static/*.svg", "static/*.pdf", "static/fonts/*"]
+webapp = ["static/*.html", "static/*.css", "static/*.js", "static/*.json", "static/*.svg", "static/*.pdf", "static/fonts/*", "static/coastal-review/*"]

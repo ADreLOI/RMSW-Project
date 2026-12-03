@@ -2,6 +2,10 @@
 
 ## Objective and current state
 
+The 42-date coastal follow-up archive contains all 2,352 cases. The [energy review](consumi-missioni-costiere.md) uses the 924 primary recordings for conditional motor, radio and computer budgets, including transfers to the Houghs Neck and Georges Island approaches. Battery state does not feed back into the controller. Per-device electrical loads are scenario assumptions.
+
+The [December follow-up](estensioni-costiere.md) contains 126 verified online simulations. The primary campaign and the follow-up are available offline in the coastal results view. English figures from that view also appear in the separate final report. Raw follow-up bundles are kept locally in `code/simulator/results/lab/coastal-supplement-20261203`.
+
 The map (`#coastal` or `#map`) has offline replays for the 22 June calibration cases. A connected updated engine can run one June mission or queue the 924-mission evaluation once the 42 SWAN fields are in its lab directory under `coastal-fields/`. The campaign button uses the same runner and paired analysis as the CLI. Verified mission bundles stay in the job's `campaign/` directory. See the [coastal measurements](misure-esperimento-costiero.md) for the distinction between full sonar coverage and task completion.
 
 The coastal simulator on `dev-ettore` has its own CLI, date-specific environmental inputs, verifier and campaign runner. The [operating guide](esperimento-costiero.md) covers the 42-date design and separate June pilot. The website's 900-mission action runs the frozen study. Coastal results and calibration limitations are recorded in the [work log](work-log.md).

@@ -19,6 +19,121 @@ const CoastalView = (() => {
     ["offlineIdle", "min", r => r.no_pass_offline / 60]
   ];
   let campaignReport = null, reportError = "", reportVersion = 0;
+  const archivedCampaign = "20261202T213759-2bb38233";
+  let reviewLoading, reviewLanguage;
+  function drawExhibits() {
+    const list = el("exhibit-list");
+    if (list.dataset.language === I18N.lang) return;
+    const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), d => d.dataset.key));
+    const panels = [];
+    for (const key of DECKS.december.slides) {
+      const content = coastalExhibit(key);
+      if (!content) continue;
+      const title = I18N.t("dec." + key + ".1");
+      const panel = document.createElement("details");
+      panel.dataset.key = key;
+      panel.open = expanded.has(key);
+      const summary = document.createElement("summary");
+      summary.textContent = title;
+      const figure = document.createElement("div");
+      figure.className = "coastal-exhibit-content";
+      figure.innerHTML = content;
+      const links = document.createElement("div");
+      links.className = "coastal-exhibit-downloads";
+      const download = (label, action) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "button secondary small";
+        button.textContent = label;
+        button.setAttribute("aria-label", I18N.t("export.paper") + " · " + title + " (" + label + ")");
+        button.addEventListener("click", action);
+        links.append(button);
+      };
+      const table = figure.querySelector("table");
+      if (table) download("CSV", () => {
+        const lines = Array.from(table.rows, row => Array.from(row.cells, cell =>
+          '"' + cell.textContent.trim().replaceAll('"','""') + '"').join(","));
+        downloadBlob("\uFEFF" + lines.join("\r\n") + "\r\n", "text/csv;charset=utf-8", key + "-" + I18N.lang + ".csv");
+      });
+      const svg = figure.querySelector("svg");
+      if (svg) download("SVG", () => downloadBlob(new XMLSerializer().serializeToString(svg),
+        "image/svg+xml", key + "-" + I18N.lang + ".svg"));
+      for (const img of figure.querySelectorAll("img")) {
+        const link = document.createElement("a");
+        link.className = "button secondary small";
+        link.href = img.src;
+        link.download = img.src.split("/").pop();
+        const caption = img.closest("figure")?.querySelector("figcaption")?.textContent;
+        link.textContent = key === "maps" ? caption + " · PNG" : "PNG";
+        link.setAttribute("aria-label", I18N.t("export.paper") + " · " + (caption || title));
+        links.append(link);
+      }
+      panel.append(summary, figure, links);
+      panels.push(panel);
+    }
+    list.replaceChildren(...panels);
+    list.dataset.language = I18N.lang;
+  }
+  async function reviewFile(name) {
+    const response = await fetch("./coastal-review/" + name);
+    if (!response.ok) throw Error(response.status);
+    return response.json();
+  }
+  async function drawReview() {
+    const section = el("review-sections");
+    try {
+      reviewLoading ??= reviewFile("review.json");
+      const groups = await reviewLoading;
+      const lang = I18N.lang;
+      if (reviewLanguage === lang) return;
+      const i = lang === "it" ? 1 : 0;
+      const expanded = new Set(Array.from(section.querySelectorAll("details[open]"), d => d.dataset.key));
+      const blocks = groups.map(group => {
+        const details = document.createElement("details");
+        details.dataset.key = group.key;
+        details.open = expanded.has(group.key);
+        const summary = document.createElement("summary");
+        summary.textContent = group.title[i];
+        const note = document.createElement("p");
+        note.textContent = group.note[i];
+        details.append(summary, note);
+        for (const fig of group.figures) {
+          const figure = document.createElement("figure");
+          const caption = document.createElement("figcaption");
+          const link = document.createElement("a");
+          link.href = "./coastal-review/" + fig.key + "-" + lang + ".png";
+          link.download = link.href.split("/").pop();
+          link.className = "button secondary small";
+          link.setAttribute("aria-label", I18N.t("export.paper") + " · " + fig.title[i]);
+          link.textContent = "↓ PNG";
+          caption.append(fig.title[i], link);
+          const img = document.createElement("img");
+          img.alt = fig.title[i]; img.loading = "lazy"; img.src = link.href;
+          figure.append(caption,img); details.append(figure);
+        }
+        const wrapper = document.createElement("div");
+        wrapper.className = "coastal-table";
+        const table = document.createElement("table");
+        const head = table.createTHead().insertRow();
+        for (const key of group.headers) {
+          const cell = document.createElement("th");
+          cell.scope = "col"; cell.textContent = key.split("|")[i] || key.split("|")[0]; head.append(cell);
+        }
+        const body = table.createTBody();
+        for (const row of group.rows) {
+          body.append(tableRow(row.map(v => v == null ? "—" : typeof v === "number" ?
+            v.toLocaleString(lang,{maximumFractionDigits:3}) : v)));
+        }
+        wrapper.append(table); details.append(wrapper);
+        return details;
+      });
+      section.replaceChildren(...blocks);
+      reviewLanguage = lang;
+    } catch {
+      reviewLoading = null;
+      section.textContent = tr("noReport");
+    }
+  }
   const mean = values => values.reduce((a,b) => a+b, 0) / values.length;
   function reportFigure(container, key, title) {
     const id = "coastal-report-"+key;
@@ -113,6 +228,7 @@ const CoastalView = (() => {
   }
   function drawReport() {
     if (!payload || document.body.dataset.view !== "coastal-results") return;
+    drawReview();
     const source = el("report-source").value;
     const records = campaignReport?.rows;
     el("report-body").hidden = !records;
@@ -284,7 +400,8 @@ const CoastalView = (() => {
     campaignReport = null; reportError = ""; drawReport();
     if (!source) return;
     try {
-      const rows = await api("/api/download?dataset="+encodeURIComponent(source)+"&name=campaign%2Freport.json");
+      const rows = source === archivedCampaign ? await reviewFile("primary.json") :
+        await api("/api/download?dataset="+encodeURIComponent(source)+"&name=campaign%2Freport.json");
       if (version === reportVersion) campaignReport = rows;
     } catch {
       if (version === reportVersion) reportError = tr("noReport");
@@ -636,6 +753,7 @@ const CoastalView = (() => {
     draw();
   }
   async function open() {
+    if (document.body.dataset.view === "coastal-results") drawExhibits();
     if (!payload) {
       el("status").textContent = tr("loading");
       try {
@@ -748,11 +866,11 @@ const CoastalView = (() => {
     const complete = jobs.filter(j => j.action === "coastal-campaign" && j.status === "passed");
     const select = el("batch");
     const reports = el("report-source");
-    if (Array.from(reports.options).map(o=>o.value).filter(Boolean).join(",") !== complete.map(j=>j.id).join(",")) {
+    const availableReports = Array.from(new Set([...complete.map(j=>j.id),archivedCampaign]));
+    if (Array.from(reports.options,o=>o.value).join(",") !== availableReports.join(",")) {
       const previous = reports.value;
-      reports.replaceChildren(...complete.map(j=>new Option(j.id,j.id)));
-      if (!complete.length) reports.add(new Option(tr("noCampaign"), ""));
-      reports.value = complete.some(j=>j.id===previous) ? previous : (complete[0]?.id || "");
+      reports.replaceChildren(...availableReports.map(id=>new Option(id,id)));
+      reports.value = availableReports.includes(previous) ? previous : availableReports[0];
       if (reports.value !== previous) loadReport();
     }
     el("batch-picker").hidden = !engineReady || !complete.length;

@@ -29,7 +29,7 @@ from .charts.plots import export_figures
 from .charts.plotstyle import png_bytes
 from .workflow import new_id, pipeline, run_bundle, validate_request
 
-from webapp import STATIC_DIR as WEB
+from webapp import REVIEW_ASSETS, STATIC_DIR as WEB
 CORE = SIMULATION / "results" / "core"
 EXTENSION = SIMULATION / "results" / "extension"
 # Core policies plus the extension's S4 variants (E, K, G, L, M) and the S4-O oracle bound.
@@ -42,7 +42,7 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "
           "/II2202-Final-Seminar.pdf": "II2202-Final-Seminar.pdf"}
 FONT = re.compile(r"/fonts/([A-Za-z0-9-]+\.(?:ttf|woff2|txt))")
 TYPES = {".ttf": "font/ttf", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
-         ".json": "application/json",
+         ".json": "application/json", ".png": "image/png",
          ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".pdf": "application/pdf"}
 POSTHOC_FIGURES = {
@@ -487,8 +487,8 @@ def handler_for(lab):
                 elif url.path == "/api/figure":
                     data, filename = lab.figure(arg("name"), arg("slowdown"), arg("length"))
                     self.send(200, data, "image/png", filename)
-                elif url.path in STATIC or FONT.fullmatch(url.path):
-                    path = WEB / STATIC[url.path] if url.path in STATIC else WEB / "fonts" / FONT.fullmatch(url.path)[1]
+                elif url.path in STATIC or FONT.fullmatch(url.path) or url.path[1:] in REVIEW_ASSETS:
+                    path = WEB / STATIC.get(url.path, url.path[1:])
                     if not path.is_file():
                         raise FileNotFoundError("Not found")
                     self.send(200, path.read_bytes(), TYPES.get(path.suffix, "application/octet-stream"))

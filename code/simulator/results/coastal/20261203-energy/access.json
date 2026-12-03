@@ -1,0 +1,36 @@
+{
+  "rainsford": {
+    "site": "rainsford",
+    "origin_lonlat": [
+      -70.9495444,
+      42.2723444
+    ],
+    "approach_lonlat": [
+      -70.94925884320772,
+      42.272266126674104
+    ],
+    "gap_to_reference_m": 25.108659601632283,
+    "approach_to_start_m": [
+      4656.0,
+      4668.0
+    ],
+    "design_water_level_m": -1.776
+  },
+  "the-narrows": {
+    "site": "the-narrows",
+    "origin_lonlat": [
+      -70.9302667,
+      42.3198333
+    ],
+    "approach_lonlat": [
+      -70.93067129159823,
+      42.3195544402125
+    ],
+    "gap_to_reference_m": 45.51378236647338,
+    "approach_to_start_m": [
+      148.0,
+      160.0
+    ],
+    "design_water_level_m": -1.776
+  }
+}

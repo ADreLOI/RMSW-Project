@@ -1,0 +1,7 @@
+Site,Policy,Exposed / 3,Peer informed,Mean delay (s),Stale starts,Removed orders,Beacon − instant (min)
+Rainsford,S2,0,0,,0,0,0.0
+Rainsford,S3,0,0,,0,0,0.0
+Rainsford,S4-T,0,0,,0,0,0.0
+The Narrows,S2,3,2,2,0,0,0.0
+The Narrows,S3,3,3,0,0,62,0.0
+The Narrows,S4-T,3,3,0,0,81,0.0

@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from .coastal_boat import Boat, best_assignment, entrance, exit_node
+from .coastal_intervention import Revision
 from .coastal_radio import PROFILES, Orders, draw, probability, signal, telemetry_packet
 from .coastal_survey import CRUISE, DATA, LIMIT, SITES, Environment, Survey, dates
 
@@ -96,6 +97,7 @@ def simulate(
     log=lambda *a, **kw: None,
     wave_file=None,
     radio_offset_db=0.0,
+    intervention=None,
 ):
     if policy not in POLICIES or site not in SITES or not 1 <= limit <= LIMIT:
         raise ValueError("Invalid coastal mission")
@@ -123,6 +125,8 @@ def simulate(
     finished = set()
     target_pixels = int(s.water.sum())
     full_area_time = None
+    revision = Revision(s) if intervention and intervention.revision_s is not None else None
+    airtime_s = 0.0
 
     def event(kind, time, **info):
         if kind == "finish":
@@ -160,6 +164,12 @@ def simulate(
         meeting, eta = rendezvous(s, boats)
         event("meeting", 0, node=meeting, planned_time=eta)
     for t in range(limit):
+        if revision and t == intervention.revision_s:
+            event("revision", t, retired=sorted(revision.sector))
+            free.difference_update(revision.sector)
+            revision.notify(boats[0], t, event)
+            if intervention.immediate:
+                revision.notify(boats[1], t, event)
         for b in boats:
             b.begin(t, event)
         if policy != "S1" or profile != "independent":
@@ -178,6 +188,9 @@ def simulate(
             def success(kind, size):
                 return draw(mission, t, kind) < probability(rssi, size)
 
+            if intervention:
+                rssi = intervention.received_signal(t, rssi + intervention.tx_dbm - PROFILES[profile][1])
+
             # Broadcast beacons do not use MAC retries; A and B have separate slots.
             packets = [
                 telemetry_packet(
@@ -190,7 +203,15 @@ def simulate(
                 for i, boat in enumerate(boats)
             ]
             last_positions = positions
+            if revision and revision.seen[0]:
+                packets[0] += struct.pack("!I", 1)
             a, b = [success(("beacon", i), len(packet) + 64) for i, packet in enumerate(packets)]
+            tick_airtime = sum(36e-6 + (len(packet) + 64) * 8 / 6.5e6 for packet in packets) if intervention else 0
+            if revision and revision.seen[0] and a:
+                revision.notify(boats[1], t, event)
+            if revision and all(revision.seen) and orders.pending and abs(orders.pending.task) in revision.sector:
+                event("cancel_pending", t, seq=orders.pending.seq, task=orders.pending.task)
+                orders.pending = None
             telemetry_bytes += sum(map(len, packets))
             mac_bytes += sum(len(packet) + 64 for packet in packets)
             bidirectional = a and b
@@ -229,7 +250,7 @@ def simulate(
             end = t + 0.997
 
             def deliver(kind, size):
-                nonlocal clock, mac_bytes
+                nonlocal clock, mac_bytes, tick_airtime
                 length = size + 64
                 for attempt in range(8):
                     key = (kind, orders.seq, orders.pending.attempts, attempt)
@@ -238,8 +259,12 @@ def simulate(
                     )
                     clock += backoff + 34e-6 + 36e-6 + length * 8 / 6.5e6 + 16e-6 + 44e-6
                     mac_bytes += length
+                    if intervention:
+                        tick_airtime += 36e-6 + length * 8 / 6.5e6
                     if success(key, length):
                         mac_bytes += 14
+                        if intervention:
+                            tick_airtime += 44e-6
                         if success((*key, "mac-ack"), 14):
                             return True
                 return False
@@ -300,6 +325,9 @@ def simulate(
                 for boat in boats:
                     if not boat.queue:
                         boat.visit(meeting)
+            if intervention:
+                airtime_s += tick_airtime
+                event("airtime", t, seconds=tick_airtime)
         for boat in boats:
             boat.advance(t, env, coverage, event)
         if full_area_time is None and np.count_nonzero(coverage) == target_pixels:
@@ -310,7 +338,9 @@ def simulate(
             positions=[boat.actual_pos for boat in boats],
             active=[boat.active for boat in boats],
         )
-        if len(finished) == len(s.lines):
+        if len(finished) == len(s.lines) or (
+            revision and revision.seen[0] and len(finished | revision.sector) == len(s.lines)
+        ):
             break
     seconds = t + 1
     complete = len(finished) == len(s.lines)
@@ -341,6 +371,11 @@ def simulate(
         warnings=alarms,
         blackouts=outages,
     )
+    if intervention:
+        summary["intervention"] = intervention.name
+        summary["tx_dbm"] = intervention.tx_dbm
+        summary["tx_airtime_s"] = airtime_s
+        summary["rf_output_j"] = airtime_s * 10 ** ((intervention.tx_dbm - 30) / 10)
     event("result", seconds, **summary)
     return summary
 
@@ -351,7 +386,8 @@ def check_output(root):
         raise ValueError("Choose a coastal lab directory outside the retained evidence")
 
 
-def run_bundle(root, site, date, profile, policy, limit, link, wave_file=None, radio_offset_db=0.0):
+def run_bundle(root, site, date, profile, policy, limit, link, wave_file=None, radio_offset_db=0.0,
+               intervention=None):
     check_output(root)
     root.mkdir(parents=True, exist_ok=True)
     name = datetime.now(timezone.utc).strftime("coastal-%Y%m%dT%H%M%SZ-")
@@ -366,7 +402,7 @@ def run_bundle(root, site, date, profile, policy, limit, link, wave_file=None, r
             )
 
         result = simulate(
-            site, date, profile, policy, limit, link, record, wave_file, radio_offset_db
+            site, date, profile, policy, limit, link, record, wave_file, radio_offset_db, intervention
         )
     if wave_file:
         result["swan_sha256"] = sha256(Path(wave_file).read_bytes()).hexdigest()
