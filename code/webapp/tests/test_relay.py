@@ -129,6 +129,14 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         for path in ("/", "/config.js", "/connection.js", "/coastal.js", "/coastal-pilot.json"):
             response = await self.client.get(path)
             self.assertEqual(response.status, 200)
+        for chart in ("opening-core", "opening-recovery"):
+            for language in ("en", "it"):
+                path = f"/coastal-review/{chart}-{language}.png"
+                with self.subTest(path=path):
+                    response = await self.client.get(path)
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.content_type, "image/png")
+                    self.assertTrue((await response.read()).startswith(b"\x89PNG\r\n\x1a\n"))
         socket = await self.client.ws_connect("/live", origin=self.origin)
         self.assertFalse((await socket.receive_json())["online"])
         await socket.close()

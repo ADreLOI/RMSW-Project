@@ -26,7 +26,7 @@ const CoastalView = (() => {
     if (list.dataset.language === I18N.lang) return;
     const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), d => d.dataset.key));
     const panels = [];
-    for (const key of DECKS.december.slides) {
+    for (const key of decemberPanels) {
       const content = coastalExhibit(key);
       if (!content) continue;
       const title = I18N.t("dec." + key + ".1");
@@ -51,20 +51,36 @@ const CoastalView = (() => {
       };
       const table = figure.querySelector("table");
       if (table) download("CSV", () => {
-        const lines = Array.from(table.rows, row => Array.from(row.cells, cell =>
+        const selectedTable = figure.querySelector('[data-meeting-panel]:not([hidden]) table') || table;
+        const lines = Array.from(selectedTable.rows, row => Array.from(row.cells, cell =>
           '"' + cell.textContent.trim().replaceAll('"','""') + '"').join(","));
-        downloadBlob("\uFEFF" + lines.join("\r\n") + "\r\n", "text/csv;charset=utf-8", key + "-" + I18N.lang + ".csv");
+        const scenario = figure.querySelector('[data-survey-scenario][aria-pressed="true"]')?.textContent;
+        const topic = selectedTable.closest('[data-meeting-panel]')?.dataset.meetingPanel;
+        const filename = [key, scenario, topic, I18N.lang].filter(Boolean).join("-");
+        downloadBlob("\uFEFF" + lines.join("\r\n") + "\r\n", "text/csv;charset=utf-8", filename + ".csv");
       });
-      const svg = figure.querySelector("svg");
-      if (svg) download("SVG", () => downloadBlob(new XMLSerializer().serializeToString(svg),
-        "image/svg+xml", key + "-" + I18N.lang + ".svg"));
-      for (const img of figure.querySelectorAll("img")) {
+      for (const svg of figure.querySelectorAll("svg")) {
+        const chartName = svg.dataset.exportName;
+        const action = () => downloadBlob(new XMLSerializer().serializeToString(svg),
+          "image/svg+xml", [key, chartName, I18N.lang].filter(Boolean).join("-") + ".svg");
+        if (chartName) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "button secondary small";
+          button.textContent = "SVG";
+          button.setAttribute("aria-label", I18N.t("export.paper") + " · " + svg.dataset.exportLabel);
+          button.addEventListener("click", action);
+          svg.closest("figure").append(button);
+        } else download("SVG", action);
+      }
+      const images = figure.querySelectorAll("img");
+      for (const img of images) {
         const link = document.createElement("a");
         link.className = "button secondary small";
         link.href = img.src;
         link.download = img.src.split("/").pop();
-        const caption = img.closest("figure")?.querySelector("figcaption")?.textContent;
-        link.textContent = key === "maps" ? caption + " · PNG" : "PNG";
+        const caption = img.dataset.downloadLabel || img.closest("figure")?.querySelector("figcaption")?.textContent;
+        link.textContent = images.length > 1 ? caption + " · PNG" : "PNG";
         link.setAttribute("aria-label", I18N.t("export.paper") + " · " + (caption || title));
         links.append(link);
       }

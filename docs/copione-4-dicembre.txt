@@ -1,0 +1,207 @@
+II2202 · 4 dicembre 2026 · Copione italiano
+[Leggi le slide da 1 a 8. Le istruzioni tra parentesi quadre sono solo per te. Le slide 9 e 10 e le risposte in fondo servono per le domande.]
+
+01 / 10 — Perché siamo tornati sull’esperimento
+
+L’altra volta vi abbiamo mostrato due barche che si dividono il lavoro via radio.
+Il nostro dubbio era questo: se una barca sta per perdere il contatto con
+l’altra, le conviene chiedere subito altro lavoro?
+
+Sulla griglia avevamo ottenuto due risultati inattesi. Con la coda corta non
+avevamo finito nemmeno uno dei 180 rilievi. Poi avevamo permesso alle barche di
+tornare verso un punto concordato per ritrovarsi. Anche con quel recupero, la
+semplice coda lunga finiva in media circa 21 secondi prima del predittore di
+tendenza. Ci siamo quindi chiesti quanto contasse la griglia su cui avevamo fatto
+le prove.
+
+02 / 10 — Dalla griglia al rilievo costiero
+
+[Area di rilievo]
+Abbiamo ripetuto il confronto in due aree di Boston Harbor, attorno a Rainsford
+Island e nel canale di The Narrows. In verde si vede il fondale da mappare.
+
+[Mare e correnti]
+Ogni giornata ha condizioni diverse. Partiamo dalle onde misurate da una boa
+all’ingresso del porto e usiamo il modello SWAN per stimare come arrivano nei due
+siti. Per le correnti di marea usiamo le previsioni NOAA.
+
+[Barche e sonar → Copertura]
+Simuliamo due catamarani WAM-V 16. Mentre una barca percorre una linea, il sonar
+osserva una striscia di fondale. Il rilievo è completo quando, insieme, le due
+barche hanno osservato tutta l’area entro 450 minuti.
+
+[Radio]
+Ogni barca ha una radio Bullet AC simulata. Proviamo due bande, 2,4 e 5
+gigahertz. Le misure in mare di Yamamoto e colleghi ci aiutano a stimare se un
+ordine arriva e se la conferma torna indietro.
+
+[Strategie]
+Immaginate una barca a metà di un tratto. Con S2 può già ricevere il tratto
+successivo. Con S3, finché c’è contatto, può metterne in coda diversi. S4-P e
+S4-T fanno scorta quando prevedono di perdere il collegamento. S4-P usa l’ultimo
+segnale ricevuto. S4-T stima anche dove saranno le due barche fra cinque secondi.
+Abbiamo poi S1, che divide il lavoro alla partenza, e S5, che programma dove
+ritrovarsi per scambiare nuovi ordini.
+
+[Campagna]
+Per ogni area e giornata basta una prova di S1, perché il suo percorso è già
+assegnato. Proviamo le altre cinque strategie su entrambe le bande. Sono undici
+missioni per area e giornata e, sulle stesse 42 date nei due siti, 924 missioni
+in tutto.
+
+03 / 10 — Che differenza fa l’area?
+
+[Rainsford · 2,4 GHz]
+A Rainsford tutte e sei le strategie completano la mappa in tutte le 42 giornate.
+Qui cambia soprattutto il tempo. La coda lunga è la più veloce, con circa 134
+minuti in media.
+
+[The Narrows · 2,4 GHz]
+Nel canale, invece, conta anche riuscire a finire. Con la divisione fissa, S1,
+nessun rilievo arriva alla copertura completa. Con S3 e S5 ci riusciamo tutti i
+giorni. Per questo mostriamo sia quanti rilievi finiscono sia quanto durano
+quelli che finiscono. Quando calcoliamo la media su tutti i giorni, ogni rilievo
+incompleto conta come 450 minuti.
+
+04 / 10 — Conviene anticipare gli ordini?
+
+[Indica 17 e 40 a The Narrows.]
+Partiamo dal confronto più semplice. Cosa guadagniamo se anticipiamo un ordine
+prima che cada la radio? A 2,4 gigahertz, a Rainsford entrambe le strategie
+finiscono sempre. A The Narrows la coda corta, S2, completa solo 17 rilievi su
+42. Sulle stesse giornate S4-T ne completa 40. Anticipare gli ordini porta quindi
+a 23 mappe complete in più. Il sonar ripassa però più spesso sullo stesso
+fondale. In media osserva ogni punto quasi una volta in più.
+
+05 / 10 — E se tenessimo sempre una coda lunga?
+
+[Indica prima Rainsford, poi The Narrows a 2,4 e a 5 GHz.]
+Il confronto più difficile per i predittori è S3. A Rainsford basta riempire la
+coda a ogni contatto: si finisce circa tre minuti prima di entrambi i predittori,
+su entrambe le bande.
+
+A The Narrows a 2,4 gigahertz, S3 finisce tutte le 42 mappe. S4-P ne finisce 20 e
+S4-T arriva a 40. A 5 gigahertz, S4-P sale a 33, mentre S4-T raggiunge S3 a 42. A
+quel punto possiamo confrontare il tempo sulle stesse 42 mappe complete: circa
+356 minuti con S4-T e 366 con S3. È qui che prevedere fa risparmiare in media
+10,4 minuti a parità di risultato.
+
+06 / 10 — Quanto sono affidabili gli avvisi?
+
+[Indica prima «Interruzioni previste», poi «Avvisi corretti».]
+Per capire perché i due predittori si comportano diversamente, abbiamo dato a
+entrambi le stesse osservazioni su 168 rotte. Su cento interruzioni radio, S4-P
+ne vede arrivare circa quattro. S4-T ne vede arrivare quasi 49.
+
+Per una barca conta anche quanto fidarsi di un avviso. Con S4-P circa 85 avvisi
+su cento sono corretti. Con S4-T sono circa 55. Usare il movimento delle barche
+permette quindi di accorgersi di molte più interruzioni, ma produce anche più
+falsi allarmi.
+
+07 / 10 — Che cosa succede senza contatto, e quanto costa la scorta?
+
+[Verificare cosa accade senza contatto → Chi resta senza lavoro?]
+L’altra volta ci avevate chiesto che cosa succede a una barca che perde il
+contatto e finisce gli ordini. A The Narrows a 2,4 gigahertz, con la coda corta è
+successo in 30 giornate su 42. In cinque di quelle giornate le barche sono
+comunque riuscite a finire la mappa. Con la coda lunga nessuna barca è rimasta
+scollegata e senza lavoro.
+
+[Misurare i costi → Quanta memoria?]
+Quanto spazio ha richiesto quella scorta? Nel caso massimo una barca aveva 137
+tratti in attesa. Bastavano 548 byte per memorizzarne gli identificativi.
+
+[Potenza radio]
+Per la radio abbiamo tenuto fissa la velocità di trasmissione. A The Narrows, con
+S4-T, passando da 12 a 18 dBm le due radio insieme emettono circa quattro volte
+più energia per rilievo. Per capire se le barche riescono a tornare in porto
+dobbiamo però considerare anche i motori e il tempo trascorso in acqua.
+
+08 / 10 — Quanto fondale si mappa con una carica?
+
+[Indica «450 min», poi «14 / 21 kWh».]
+Oggi diamo a tutte le strategie 450 minuti. Il riferimento viene dal costruttore
+del WAM-V 16, che indica fino a sette ore e mezza a cinque nodi. Noi rileviamo a
+quattro nodi e, sulle rotte registrate, stimiamo l’energia necessaria anche per
+il ritorno.
+
+Per una prossima prova potremmo dare a ciascuna barca quattro o sei pacchi per i
+motori, cioè 14 o 21 chilowattora. Manterremmo le stesse strategie. Se una barca
+esaurisce la carica, si ferma dove si trova. Potremmo vedere quanto fondale resta
+scoperto e stimare quanti chilowattora mancavano. Per le barche che finiscono,
+potremmo verificare se la carica rimasta basta per tornare al porto.
+
+Secondo lei, vale la pena ripetere le stesse giornate per confrontare le
+strategie anche con questo criterio?
+[Fermati qui e lascia la slide a schermo.]
+
+09 / 10 — Riserva · Come viene assegnato un tratto?
+
+[Apri solo se chiedono come si dividono il lavoro. Indica A e B.]
+La strategia decide quando assegnare altro lavoro. Per scegliere il tratto usiamo
+un adattamento di BidMaxPath, di Lagoudakis e colleghi. Proviamo a inserire ogni
+linea libera nella rotta delle barche disponibili, nei due versi possibili, e
+confrontiamo la distanza che resterebbe da percorrere.
+
+Alla barca A restano 600 metri di lavoro. Con il nuovo ordine diventerebbero 700.
+Alla barca B ne restano 200 e diventerebbero 380. Assegniamo il tratto a B: anche
+se per lei l’aggiunta è più lunga, può completare tutto il lavoro assegnato
+percorrendo meno metri.
+
+10 / 10 — Riserva · Come si genera un avviso?
+
+[Apri solo se chiedono come funziona S4.]
+Ci chiediamo se c’è ancora tempo per inviare un ordine e ricevere la risposta.
+S4-P usa il segnale appena osservato. S4-T stima dove saranno le due barche fra
+cinque secondi e quale segnale avranno in quelle posizioni. Il modello radio
+tiene conto dei ritentativi. Entrambe le strategie provano a inviare altro lavoro
+quando la probabilità prevista di completare lo scambio scende sotto il 50 per
+cento.
+
+
+RISPOSTE DA TENERE PRONTE · SLIDE 7
+[Usa solo la risposta che ti chiedono.]
+
+[Variare gli scenari → Se il distacco dura di più? / Se il piano cambia?]
+A The Narrows abbiamo anche allungato un’interruzione da 9 a 98 secondi. In
+quella prova il tempo medio di rilievo è cambiato quasi allo stesso modo con S2 e
+S4-T. In un test separato abbiamo ritirato un settore già assegnato. Dopo
+l’aggiornamento nessuna barca ha iniziato un tratto cancellato.
+
+[Durata senza un tratto attivo / Distanza per incontrarsi]
+A The Narrows a 2,4 gigahertz le due barche con S2 accumulano in media 329 minuti
+senza lavoro durante i distacchi, sommando i tempi delle due barche per missione.
+Con S5 abbiamo misurato anche la distanza percorsa per gli incontri: in media
+8,89 chilometri per missione a The Narrows e 4,16 a Rainsford, sempre sommando le
+due barche.
+
+[CPU / Quanto costa la radio?]
+Sul computer di prova, a Rainsford, una previsione richiede circa 13 microsecondi
+con S4-P e 27 con S4-T. Per la radio, a The Narrows a 2,4 gigahertz, le due unità
+insieme trasmettono in media per 7,20 secondi a rilievo con S4-P e 6,41 con S4-T.
+Per il resto del tempo possono comunque consumare energia in ascolto.
+
+[Si riesce a rientrare? / Quale batteria di bordo? / Chi consuma meno?]
+Nello scenario centrale, con quattro pacchi motore per barca stimiamo che 462
+missioni su 924 completino la mappa e possano rientrare. Con sei pacchi arriviamo
+a 814. Se chiediamo anche il 20 per cento di carica quando inizia il ritorno, i
+conteggi diventano 420 e 730.
+Per radio e computer il bilancio è separato. Per esempio, con un Pi 4 a 3,4 watt
+la capacità stimata per il viaggio va da 15,2 a 32,8 wattora, con il 20 per cento
+residuo all’arrivo. Per confrontare i totali usiamo i giorni in cui tutte le
+strategie con radio hanno finito. A The Narrows a 2,4 gigahertz stimiamo 32,83
+chilowattora con S3 e 32,96 con S4-T per entrambe le barche insieme, includendo
+motori, radio e Pi.
+
+[Spiegare i blocchi di S3]
+Sulla vecchia griglia, quando saltavano entrambi gli scambi a 240 e 250 secondi,
+le barche finivano gli ordini fuori portata. Questo spiega tutti i 22 blocchi
+osservati con S3 in 180 prove. Nei campioni da 30 prove, con cali di durata media
+di cinque scambi si vedevano sei blocchi e con dieci scambi se ne vedevano tre.
+La probabilità teorica che entrambi gli scambi decisivi cadessero in un calo
+passava invece dal 16 al 18 per cento.
+
+[Separare tempi e insuccessi]
+A The Narrows a 2,4 gigahertz i soli rilievi completati durano in media 353,2
+minuti con S4-T e 366 con S3. S4-T ha finito in 40 giornate, S3 in tutte e 42. Le
+due medie riguardano quindi gruppi di giornate diversi.

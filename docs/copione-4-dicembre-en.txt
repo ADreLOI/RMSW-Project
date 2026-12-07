@@ -1,0 +1,204 @@
+II2202 · 4 December 2026 · Speaking script
+[Read slides 1 to 8. Anything in square brackets is a cue for you. Slides 9 and 10 and the answers at the end are for questions.]
+
+01 / 10 — Why we ran a new experiment
+
+Last time, we showed you two boats sharing the work of mapping the seabed. They
+send each other survey orders by radio. We wanted to know whether it helps to
+send more work just before the boats lose contact.
+
+Two results surprised us. On our grid, the short queue didn’t finish a single
+survey in 180 trials. Then we let the boats head back to an agreed point if they
+ran out of work. Even with that change, the long queue finished about 21 seconds
+faster on average than the trend predictor. That made us wonder how much the
+result depended on the grid itself.
+
+02 / 10 — From a grid to a coastal survey
+
+[Survey area]
+We moved the experiment to two sites in Boston Harbor. One is around Rainsford
+Island. The other is a channel called The Narrows. The green area is the seabed
+we want to map.
+
+[Sea and currents]
+Each day brings different conditions. We take wave measurements from a buoy at
+the harbour entrance and use SWAN to estimate the waves at each site. For tidal
+currents, we use NOAA forecasts.
+
+[Boats and sonar → Coverage]
+We simulate two WAM-V 16 boats. As each boat follows a survey line, its sonar
+covers a strip of seabed. We count the survey as complete when the two boats
+together have covered the whole area within 450 minutes.
+
+[Radio]
+Each boat has a simulated Bullet AC radio. We test two bands, 2.4 and 5
+gigahertz. Measurements at sea from Yamamoto and colleagues help us estimate
+whether an order gets through and whether the reply makes it back.
+
+[Strategies]
+Imagine a boat halfway along a survey line. With S2, it can already receive its
+next line. With S3, it can store several lines while the boats are in contact.
+The two S4 strategies build up a queue when they expect to lose contact. S4-P
+uses the last signal reading. S4-T also estimates where both boats will be five
+seconds later. We also test S1, which splits the work before departure, and S5,
+which arranges meetings so the boats can exchange new orders.
+
+[Campaign]
+For each site and day, we run S1 once because its route is already set. We run
+each of the other five strategies on both radio bands. That gives us eleven
+missions per site per day. Across two sites and the same 42 dates, we get 924
+missions.
+
+03 / 10 — How much does the site matter?
+
+[Rainsford · 2.4 GHz]
+At Rainsford, all six strategies finish the map on all 42 days. What matters here
+is how long they take. The long queue is fastest, at about 134 minutes on
+average.
+
+[The Narrows · 2.4 GHz]
+In the channel, finishing the map is already a challenge. The boats with fixed
+routes never cover the whole area. With the long queue or planned meetings, they
+finish every day. So we report how many surveys finish and how long those
+successful surveys take. When we average across all 42 days, we count an
+unfinished survey as 450 minutes.
+
+04 / 10 — Does sending orders early help?
+
+[Point to 17 and 40 at The Narrows.]
+Our first question was whether it pays to send an order before the radio link
+drops. At Rainsford on 2.4 gigahertz, both strategies finish every survey. At The
+Narrows, the short queue finishes only 17 surveys out of 42. On those same days,
+S4-T finishes 40. Sending orders early gives us 23 more complete maps. It also
+means going over some ground again: on average, the sonar scans each target point
+almost one extra time.
+
+05 / 10 — Can prediction beat a long queue?
+
+[Point to Rainsford, then to The Narrows at 2.4 and 5 GHz.]
+A tougher comparison is S3. At Rainsford, simply storing more work whenever the
+boats have contact is enough. On both bands, the long queue finishes about three
+minutes faster than either predictor.
+
+At The Narrows on 2.4 gigahertz, S3 finishes all 42 maps. S4-P finishes 20 and
+S4-T finishes 40. On 5 gigahertz, S4-P goes up to 33. S4-T now matches S3 and
+finishes all 42. That gives us a fair time comparison on exactly the same
+completed maps: about 356 minutes with S4-T and 366 with S3. This is where
+prediction saves us 10.4 minutes on average.
+
+06 / 10 — How useful are the warnings?
+
+[Point to the percentage of outages predicted, then the percentage of warnings that were correct.]
+To understand the difference between the predictors, we gave both of them the
+same observations on 168 routes. Out of every hundred radio outages, S4-P sees
+about four coming. S4-T sees almost 49.
+
+We can also look at this from the boat’s point of view. When it gets a warning,
+how often does the link actually drop? With S4-P, about 85 out of every hundred
+warnings are correct. With S4-T, about 55 are correct. Using the boats’ movement
+helps us catch many more outages. It also gives us more false alarms.
+
+07 / 10 — What happens during an outage, and what does a longer queue cost?
+
+[Work during outages → Work during outages]
+Last time, you asked what happens if a boat loses contact and runs out of work.
+At The Narrows on 2.4 gigahertz, that happened with the short queue on 30 of the
+42 days. On five of those days, the boats still managed to finish the map. With
+the long queue, neither boat ran out of work while it was offline.
+
+[Measure resource costs → Queue memory]
+How much memory did that extra work take? At the busiest point, one boat had 137
+survey lines waiting. The list of line IDs took just 548 bytes.
+
+[Transmit power]
+We also kept the data rate fixed and changed the radio power. At The Narrows with
+S4-T, raising the setting from 12 to 18 dBm made the two radios emit about four
+times as much energy per survey. To work out whether the boats can get home, we
+also have to account for the motors and the time spent on the water.
+
+08 / 10 — How much seabed could we map on one charge?
+
+[Point to 450 min, then 14 / 21 kWh.]
+At the moment, we give every strategy 450 minutes. That figure comes from the
+manufacturer, who gives an endurance of up to seven and a half hours at five
+knots. Our boats survey at four knots. We already use their recorded routes to
+estimate the energy needed for the trip, including the journey back to port.
+
+For a new experiment, we could give each boat four or six battery packs for its
+motors. That gives it fourteen or twenty-one kilowatt-hours. Each boat would
+follow the same strategy as before. If it ran out of charge, it would stop where
+it was. We could see how much seabed was still missing and estimate how much more
+energy it would need. For the boats that finish, we could check whether they have
+enough charge left to get home.
+
+Do you think it would be worth running those same days again to compare the
+strategies with a battery budget?
+[Stop here. Leave this slide on screen.]
+
+09 / 10 — Backup · How do we assign the next line?
+
+[Open only if asked how the boats share the work. Point to boats A and B.]
+The strategy decides when to assign more work. To choose the line, we use an
+adaptation of BidMaxPath, from Lagoudakis and colleagues. We try inserting each
+free line into the routes of the available boats, in either direction. Then we
+compare how far each boat would still have to travel.
+
+Boat A has 600 metres left to travel. Adding the new line would bring that to
+700. Boat B has 200 metres left, and the same job would bring that to 380. We
+give the line to B. The extra distance is greater for B, but it still has a
+shorter route once the job is added.
+
+10 / 10 — Backup · What triggers a warning?
+
+[Open only if asked how S4 works.]
+We want to know whether there is still time to send an order and get a reply.
+S4-P uses the most recent signal reading. S4-T estimates where both boats will be
+five seconds later and what signal they will have there. The radio model allows
+for retries. Both strategies try to send more work when the predicted chance of
+completing the exchange falls below fifty percent.
+
+
+ANSWERS TO KEEP HANDY · SLIDE 7
+[Use just the answer you are asked for.]
+
+[Test other scenarios → Longer outages / Plan changes]
+At The Narrows we also extended one outage from 9 to 98 seconds. In that test the
+change in average survey time was almost the same for S2 and S4-T. In a separate
+test, we withdrew a sector after work had been assigned. Once the boats received
+the update, neither boat started a cancelled line.
+
+[Time without survey work / Meeting distance]
+At The Narrows on 2.4 gigahertz, S2 averaged 329 minutes per mission without work
+during outages, adding the two boats’ times together. For S5 we also tracked how
+far the boats travelled to meet. Together they averaged 8.89 kilometres per
+mission at The Narrows and 4.16 at Rainsford.
+
+[CPU / Radio cost]
+On our test computer, one forecast at Rainsford took about 13 microseconds with
+S4-P and 27 with S4-T. At The Narrows on 2.4 gigahertz, the two radios together
+spent an average of 7.20 seconds transmitting per survey with S4-P and 6.41 with
+S4-T. They can still draw power while listening.
+
+[Return to port / Onboard electronics / Fleet energy]
+With four motor battery packs per boat, our central estimate gives 462 missions
+out of 924 with both a complete map and enough energy to return. With six packs
+the count goes up to 814. If both boats also need twenty percent left when they
+start heading back, the counts are 420 and 730.
+We budget separately for the radio and the onboard computer. For example, with a
+Pi 4 drawing 3.4 watts, the estimated capacity for the trip ranges from 15.2 to
+32.8 watt-hours to finish with twenty percent left. For total energy, we compare
+days when all five radio strategies finished. At The Narrows on 2.4 gigahertz,
+the two boats together use an estimated 32.83 kilowatt-hours with S3 and 32.96
+with S4-T, including the motors, radios and Pi computers.
+
+[Explain the S3 stalls]
+On the old grid, when the two exchanges at 240 and 250 seconds both failed, the
+boats ran out of orders beyond radio range. That explains all 22 S3 stalls in 180
+trials. In samples of 30 trials, we saw six stalls for fades averaging five
+exchanges and three stalls for fades averaging ten. The modelled chance of both
+critical exchanges falling in a fade went from sixteen to eighteen percent.
+
+[Separate times and failures]
+At The Narrows on 2.4 gigahertz, successful surveys took an average of 353.2
+minutes with S4-T and 366 with S3. S4-T finished on 40 days and S3 on all 42, so
+those two averages include different sets of days.

@@ -7,6 +7,7 @@ REVIEW_ASSETS = {
     "coastal-review/survey-rainsford.png", "coastal-review/survey-the-narrows.png",
 } | {
     f"coastal-review/{figure}-{lang}.png"
-    for figure in ("primary", "deadline", "duration", "power", "orders", "kernels")
+    for figure in ("primary", "deadline", "duration", "power", "orders", "kernels",
+                   "opening-core", "opening-recovery")
     for lang in ("en", "it")
 }

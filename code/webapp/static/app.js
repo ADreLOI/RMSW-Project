@@ -1085,6 +1085,10 @@ async function inspectJob(identity) {
 }
 
 /* ---------- events ---------- */
+document.addEventListener('change', event => {
+  const selector = event.target.closest('[data-feedback-select]');
+  if (selector) selectFeedback(selector.closest('.dec-meeting'), selector.dataset.feedbackSelect);
+});
 function renderEvents() {
   const trace = activeTrace();
   if (!trace) return;
@@ -1406,8 +1410,9 @@ const SCHEDULE = [
   { from: "2026-11-26", to: "2026-11-26", deck: "seminar" },
   { from: "2026-12-04", to: "2026-12-04", deck: "december" },
 ];
+const decemberPanels = ["opening","maps","environment","channel","design","sources","overview","rqone","rqtwo","rqthree","questions","followup","duration","queue","revision","memory","cost","closing","batterydecision","allocation"];
 const DECKS = {
-  december: { section: "dec.section.", slides: ["opening","maps","environment","channel","design","sources","rqone","rqtwo","rqthree","followup","duration","queue","revision","memory","cost","closing"] },
+  december: { section: "dec.section.", slides: ["opening","maps","overview","rqone","rqtwo","rqthree","questions","batterydecision","allocation","channel"] },
   checkpoint: { section: "cp.section.", slides: ["recap", "policies", "algorithm", "data", "results", "warning", "procedure", "next"] },
   // The 27 October results deck, kept as the draft of the final presentation.
   final: { section: "pres.section.", slides: ["title", "question", "mechanism", "link", "outcome", "extension", "reproduce"] },
@@ -1624,79 +1629,461 @@ function seminarSlide(key, completed, figureKey = state.seminarFigure) {
   }[key]();
 }
 
+// Static, self-contained SVG: the same labelled chart is shown in Results and exported.
+function decemberBars(title, series, columns, options = {}) {
+  const {width = 900, left = 165, valueSpace = 98} = options;
+  const headingOffset = options.measure ? 30 : 0;
+  const row = 38, top = 56 + headingOffset;
+  const height = top + series.length * row + 12, col = (width-left)/columns.length;
+  const text = (x,y,s,weight=400) => '<text x="'+x+'" y="'+y+'" font-weight="'+weight+'">'+esc(s)+'</text>';
+  const labels = columns.map(c=>c.title).join(' · ');
+  let graphic = options.measure ? text(12,21,options.measure,700) : '';
+  columns.forEach((c,j) => { graphic += text(left+j*col,32+headingOffset,c.title,700); });
+  series.forEach((item,i) => {
+    const y = top + i*row;
+    graphic += text(12,y+12,item.label,600);
+    columns.forEach((c,j) => {
+      const x = left+j*col, bar = col-valueSpace, value = item.values[j];
+      if (typeof value !== "number") { graphic += text(x,y+12,c.format(value)); return; }
+      const color = j%2 ? '#385b89' : '#117d79';
+      if (c.segments) {
+        const step = bar/c.max;
+        for (let d=0; d<c.max; d++) graphic += '<rect x="'+(x+d*step)+'" y="'+y+'" width="'+
+          (step-2)+'" height="12" fill="'+(d<value ? color : '#e1e9eb')+'"/>';
+      } else {
+        graphic += '<rect fill="#e1e9eb" x="'+x+'" y="'+y+'" width="'+bar+'" height="12"/>' +
+          '<rect fill="'+color+'" x="'+x+'" y="'+y+'" width="'+(bar*value/c.max)+'" height="12"/>';
+      }
+      graphic += text(x+bar+9,y+12,c.format(value));
+    });
+  });
+  const exportAttrs = options.exportName ? ' data-export-name="'+esc(options.exportName)+'" data-export-label="'+esc(options.exportLabel)+'"' : '';
+  return '<svg class="dec-data-chart"'+exportAttrs+' xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="'+
+    esc(title)+'" stroke="none"><title>'+esc(title)+'</title><desc>'+esc([options.measure, labels].filter(Boolean).join(' · ')+' · '+series.map(s=>s.label+' '+s.values.map((v,j)=>columns[j].format(v)).join(', ')).join('; '))+
+    '</desc><rect width="100%" height="100%" fill="white"/><g fill="#183346" font-family="Arial, sans-serif" font-size="18">'+graphic+'</g></svg>';
+}
+
+const comparisonTopics = ['area', 'motion', 'boat', 'coverage', 'radio', 'strategies', 'campaign'];
+let activeComparison = 'area';
+
+function comparisonEvidence(key, side) {
+  const before = side === 'before';
+  const word = name => esc(t('dec.compare.' + name));
+  const cite = (href, text) => '<a target="_blank" rel="noopener noreferrer" href="'+href+'">'+text+'</a>';
+  const refs = (...links) => '<div class="dec-compare-refs">'+links.join(' · ')+'</div>';
+  const txt = (x,y,s,size=18) => '<text x="'+x+'" y="'+y+'" font-size="'+size+'">'+s+'</text>';
+  const line = (d,color='#176d79',width=3) => '<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"/>';
+  const draw = (shapes,caption) => '<figure class="dec-sketch"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 126" role="img" aria-label="'+
+    caption+'" data-export-name="'+key+'-'+side+'" data-export-label="'+word(key)+' · '+word(side)+'"><title>'+caption+
+    '</title><rect width="480" height="126" fill="#fff"/><g stroke="none" fill="#163443" font-family="Arial,sans-serif">'+shapes+
+    '</g></svg><figcaption>'+caption+'</figcaption></figure>';
+  const units = (values) => '<div class="dec-factor-row">'+values.map(([value,unit])=>
+    '<div><strong>'+value+'</strong><span>'+unit+'</span></div>').join('<b aria-hidden="true">×</b>')+'</div>';
+  if (key === 'motion') {
+    if (before) return draw(line('M56 35H160V82H320V35H457')+txt(6,40,'2 m/s',15)+txt(6,87,'1 m/s',15)+
+      txt(208,109,'300 s'),word('slowGraph'));
+    // Significant wave height, in metres; first evaluation window in environment.npz.
+    const hs=[.10,.08,.08,.06,.06,.07,.09,.08,.09,.10,.08,.09,.11,.11,.09,.11,.10,.12,.14,.14,.16,.17,.14,.14];
+    const y=v=>91-v*360;
+    const points=hs.map((v,i)=>(46+i*18)+','+y(v)).join(' ');
+    return draw(line('M46 19V91H460','#92a9ad',1)+txt(2,26,(0.2).toLocaleString(locale())+' m',13)+txt(9,94,'0 m',13)+
+      '<polyline points="'+points+'" fill="none" stroke="#097c78" stroke-width="4"/>'+
+      txt(45,116,'08:00 UTC',14)+txt(373,116,'15:40 UTC',14),word('buoyGraph'))+
+      refs(cite('https://stonelivinglab.org/data/','Stone Living Lab'),cite('https://doi.org/10.1029/98JC02622','Booij et al. · SWAN'));
+  }
+  if (key === 'boat') {
+    if (before) return draw(line('M70 85H197V43H370','#617586')+
+      '<circle cx="70" cy="85" r="8" fill="#116f79"/><circle cx="370" cy="43" r="8" fill="#116f79"/>'+
+      txt(75,58,'2 m/s')+txt(204,93,'90° · 5 s'),word('pointBoat'));
+    return draw('<rect y="49" width="480" height="65" fill="#dfedf2"/><path d="M248 52L149 110H347Z" fill="#75c5b9"/>'+
+      '<path d="M145 36Q147 66 172 64Q192 63 196 37ZM299 37Q302 66 325 64Q346 61 349 36Z" fill="#596b76"/>'+
+      line('M169 39L197 16H298L326 39M189 34H308','#234353',5)+
+      '<rect x="239" y="38" width="17" height="15" rx="3" fill="#163443"/>'+
+      line('M246 52L150 110M249 52L346 110','#0b827b',2)+line('M20 111H460','#876c45',4)+
+      txt(15,35,'WAM-V 16',18)+txt(325,88,'Sonar',17),word('catamaran'))+
+      refs(cite('https://doi.org/10.23919/OCEANS40490.2019.8962724','Bingham et al. · VRX'),
+        cite('https://oceanpowertechnologies.com/products/unmanned-surface-vehicles/wam-v-16/',word('photoBoat')));
+  }
+  if (key === 'coverage') {
+    let graphic='';
+    if (before) {
+      for(let j=0;j<3;j++) for(let i=0;i<8;i++) graphic+='<rect x="'+(80+i*40)+'" y="'+(5+j*38)+'" width="40" height="38" fill="white" stroke="#b6c6cb"/>';
+      graphic+=line('M100 24H340V62H100','#2e6776',3);
+      for(const row of [24,62]) for(let i=0;i<7;i++) graphic+='<circle cx="'+(100+40*i)+'" cy="'+row+'" r="4" fill="#146a75"/>';
+    } else {
+      for(const y of [26,60,94]) graphic+='<rect x="65" y="'+(y-14)+'" width="350" height="28" fill="#acdcd3"/>';
+      graphic+=line('M65 26H415Q432 26 432 43Q432 60 415 60H65Q47 60 47 77Q47 94 65 94H415','#146a75',3);
+    }
+    return draw(graphic,word(before?'cellsGraph':'swathGraph'));
+  }
+  if (key === 'radio') {
+    if (before) return draw(line('M25 25L100 35L150 47L218 45L280 75L345 88L450 96','#406375')+
+      '<path d="M24 64H455" stroke="#aa6829" stroke-dasharray="6 5"/>'+txt(31,60,'−90 dBm',16),
+      word('thresholdGraph'));
+    const device = '<div class="dec-radio-unit"><b>BulletAC-IP67</b><span>TEW-AO57</span></div>';
+    return '<div class="dec-radio-link">'+device+'<b aria-hidden="true">↔</b>'+device+'</div>'+
+      '<div class="dec-profiles"><span><b>2.412 GHz</b>18 dBm · 5 dBi</span><span><b>5.240 GHz</b>16 dBm · 7 dBi</span></div>'+
+      refs(cite('https://doi.org/10.3390/jmse7090290','Yamamoto et al. · '+word('tableOne')),
+        cite('https://dl.ubnt.com/ds/Bullet_AC.pdf#page=7',word('photoRadio')));
+  }
+  if (key === 'strategies') {
+    const keys = before ? ['S1','S2','S3','S4-P','S4-T'] : ['S1','S2','S3','S4-P','S4-T','S5'];
+    const papers=[
+      ['https://otexts.com/fpp3/simple-methods.html','Hyndman &amp; Athanasopoulos'],
+      ['https://doi.org/10.1016/j.adhoc.2022.103014','Parasuraman et al.'],
+      ['https://arxiv.org/abs/2309.13494','da Silva et al.']
+    ];
+    return '<div class="dec-strategy-keys">'+keys.map((p,i)=>{
+      const source = !before && i>=3 ? cite(papers[i-3][0],papers[i-3][1]) : '';
+      const base = i < 5 ? '<span class="dec-policy-base">'+word('policy.base'+i)+'</span>' : '';
+      const detail = '<span class="'+(before ? 'dec-policy-old' : 'dec-policy-change')+'">'+word('policy.'+side+i)+'</span>';
+      return '<div class="dec-policy-row"><b>'+p+'</b><div class="dec-policy-tags">'+base+detail+source+'</div></div>';
+    }).join('')+'</div>';
+  }
+  if (key === 'campaign') return before ? units([['5',word('strategies')],['2',word('motionCases')],['3',word('fades')],['30',word('seeds')]]) :
+    units([['2',word('sites')],['42',word('dates')],['11',word('perBlock')]])+
+      '<div class="dec-matrix-key">S1 <b>1</b> + (S2 · S3 · S4-P · S4-T · S5) <b>× 2</b></div>';
+  return '';
+}
+
+function studyComparison() {
+  const label = key => esc(t('dec.compare.' + key));
+  const buttons = comparisonTopics.map(key =>
+    '<button type="button" data-compare-topic="'+key+'" aria-pressed="'+(key === activeComparison)+'">'+label(key)+'</button>');
+  const map = (file, name) => '<figure><img src="./coastal-review/survey-'+file+'.png" alt="'+name+
+    '"><figcaption>'+name+'</figcaption></figure>';
+  const maps = '<div class="dec-compare-maps">'+map('rainsford','Rainsford Island')+map('the-narrows','The Narrows')+'</div>';
+  const card = (key, side) => {
+    let visual = comparisonEvidence(key, side);
+    if (key === 'area') visual = side === 'before' ? '<div class="dec-grid" aria-hidden="true"></div>' : maps;
+    return '<section class="dec-compare-card '+side+'"><p class="dec-compare-era">'+label(side)+'</p><h3>'+
+      label(key+'.'+side+'.title')+'</h3>'+visual+'<p>'+label(key+'.'+side+'.text')+'</p></section>';
+  };
+  const panels = comparisonTopics.map(key => '<div class="dec-compare-pair" data-compare-panel="'+key+
+    '"'+(key === activeComparison ? '' : ' hidden')+'>'+card(key,'before')+card(key,'after')+'</div>');
+  return '<div class="dec-compare"><div class="dec-compare-switch" role="group" aria-label="'+
+    label('choose')+'">'+buttons.join('')+'</div>'+panels.join('')+'</div>';
+}
+
+function chooseComparison(key) {
+  if (!comparisonTopics.includes(key)) return;
+  activeComparison = key;
+  for (const button of document.querySelectorAll('[data-compare-topic]'))
+    button.setAttribute('aria-pressed', String(button.dataset.compareTopic === key));
+  for (const panel of document.querySelectorAll('[data-compare-panel]'))
+    panel.hidden = panel.dataset.comparePanel !== key;
+}
+
+// Frozen primary campaign, coastal-review/primary.json. Each pair is the number
+// of complete surveys and the sum of their times to full coverage, in seconds.
+const surveyScenarios = [
+  { site: 'Rainsford', ghz: 2.4, outcomes: [[42,594403],[42,343866],[42,336345],[42,343866],[42,343866],[42,420305]] },
+  { site: 'Rainsford', ghz: 5, outcomes: [[42,594403],[42,343866],[42,336345],[42,343866],[42,343866],[42,420305]] },
+  { site: 'The Narrows', ghz: 2.4, outcomes: [[0,0],[17,375354],[42,922263],[20,443193],[40,847575],[42,1075234]] },
+  { site: 'The Narrows', ghz: 5, outcomes: [[0,0],[32,704884],[42,922263],[33,721554],[42,896133],[42,1075234]] }
+];
+const surveyPolicies = ['S1', 'S2', 'S3', 'S4-P', 'S4-T', 'S5'];
+function surveyOverviewRows(index) {
+  const format = minutes => minutes.toLocaleString(locale(), {maximumFractionDigits: 1});
+  return surveyScenarios[index].outcomes.map(([done, seconds], i) => {
+    const unfinished = 42 - done;
+    const restricted = (seconds / 60 + unfinished * 450) / 42;
+    const name = esc(t('dec.overview.policy' + i));
+    return '<tr><th scope="row"><b>' + surveyPolicies[i] + '</b> · ' + name + '</th><td>' +
+      '<span class="dec-count-track" aria-hidden="true"><i style="width:' + (100 * done / 42) + '%"></i></span>' + done +
+      '</td><td>' + unfinished + '</td><td>' + (done ? format(seconds / 60 / done) : '—') +
+      '</td><td>' + format(restricted) + '</td></tr>';
+  }).join('');
+}
+function surveyOverview() {
+  const word = key => esc(t('dec.overview.' + key));
+  const buttons = surveyScenarios.map(({site, ghz}, i) =>
+    '<button type="button" data-survey-scenario="' + i + '" aria-pressed="' + (i === 0) + '">' +
+    site + ' · ' + ghz.toLocaleString(locale()) + ' GHz</button>').join('');
+  return '<div class="dec-overview"><div class="dec-compare-switch" role="group" aria-label="' + word('scenario') +
+    '">' + buttons + '</div><table class="dec-table"><thead><tr>' + ['policy','done','unfinished','success','all'].map(k =>
+      '<th scope="col">' + word(k) + '</th>').join('') + '</tr></thead><tbody>' + surveyOverviewRows(0) +
+    '</tbody></table><p class="slide-caption">' + word('note') + '</p></div>';
+}
+
+const followupTables = {
+  memory: [["S2",4,4,4],["S3",408,548,548],["S4-P",4,44,36],["S4-T",4,280,280],["S5",4,4,4]],
+  sites: surveyScenarios.map(({site,ghz,outcomes}) => [site, ghz, ...outcomes.map(([completed]) => completed)]),
+  mechanism: [[2,10,"2/30"],[5,16,"6/30"],[10,18,"3/30"]],
+  waiting: [["S2",0,329.19,96.91],["S3",0,0,0],["S4-P",0,285.03,82.82],["S4-T",0,30.35,0],["S5",0,0.04,0]],
+  cpu: [["S4-P",13.35,30.52],["S4-T",26.7,34.33]],
+  radio: [["Rainsford","S4-P",2.426,0.153],["Rainsford","S4-T",2.426,0.153],["The Narrows","S4-P",7.197,0.454],["The Narrows","S4-T",6.405,0.404]],
+  power: [[12,0.038,0.102],[15,0.077,0.205],[18,0.153,0.404]],
+  duration: [["Rainsford","7 → 34",0,0],["The Narrows","9 → 98",-332,-332.24]],
+  queue: [["S2",0,30,17],["S3",0,0,0],["S4-P",0,30,14],["S4-T",0,11,0],["S5",0,4,0]],
+  meeting: [["Rainsford",2.4,4.16,5.19],["Rainsford",5,4.16,5.19],["The Narrows",2.4,8.89,35.1],["The Narrows",5,8.89,15.69]],
+  revision: [["S2",29,0],["S3",42,0],["S4-P",31,0],["S4-T",41,0]],
+  return: [[4,462,420],[6,814,730]],
+  boards: [["Bullet AC",7,31.4,67.5],["Raspberry Pi 4",3.4,15.2,32.8],["Jetson Nano",10,44.8,96.4]],
+  total: [["S1",27.4,"—","—"],["S2",19.17,33.06,33.02],["S3",19.46,32.83,32.76],["S4-P",19.17,33.06,33],["S4-T",19.17,32.96,32.92],["S5",22.34,38.42,38.37]],
+};
+function meetingChart(topic, headers) {
+  const data = followupTables[topic];
+  const title = t('dec.questions.' + topic + '.q');
+  const label = key => t('dec.questions.' + topic + '.' + key);
+  const number = value => value.toLocaleString(locale(), {maximumFractionDigits: 3});
+  const options = {exportName: topic, exportLabel: title, width: 720, left: 80, valueSpace: 70};
+  const wrap = svg => '<figure class="dec-question-chart">' + svg + '</figure>';
+
+  if (['memory','cpu','queue','meeting','return','total'].includes(topic)) {
+    const maximum = {memory:600, cpu:40, queue:42, meeting:40, return:924, total:40}[topic];
+    const suffix = {memory:' B', cpu:' µs', queue:'/42 ' + t('dec.unit.days'), meeting:' km', return:'/924', total:' kWh'}[topic];
+    options.measure = label('measure');
+    options.width = 900;
+    options.valueSpace = 115;
+    const distance = topic === 'meeting';
+    if (distance) options.left = 205;
+    if (topic === 'return') options.left = 110;
+    const series = data.map(row => {
+      const rowLabel = distance ? row[0] + ' · ' + number(row[1]) + ' GHz' :
+        topic === 'return' ? row[0] + ' ' + label('packs') : String(row[0]);
+      return {label: rowLabel, values: row.slice(distance ? 2 : 1)};
+    });
+    const titles = ['meeting','return','total'].includes(topic) ? label('axis').split('|') : headers.slice(1);
+    const columns = titles.map(title => ({title, max: maximum, format: value =>
+      typeof value === 'number' ? number(value) + suffix : value}));
+    return wrap(decemberBars(title, series, columns, options));
+  }
+
+  if (topic !== 'boards' && topic !== 'power') return '';
+  const text = (x,y,value,anchor='start') => '<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'">'+esc(String(value))+'</text>';
+  const line = (x1,y1,x2,y2,stroke,width=1) =>
+    '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+stroke+'" stroke-width="'+width+'"/>';
+  const point = (x,y,color) => '<circle cx="'+x+'" cy="'+y+'" r="4" fill="'+color+'"/>';
+  const colors = ['#117d79','#385b89'];
+  let drawing = '';
+  if (topic === 'boards') {
+    const x = wh => 177 + 4.35 * wh;
+    drawing += text(8,25,label('axis'));
+    for (const tick of [0,25,50,75,100]) {
+      drawing += line(x(tick),49,x(tick),198,'#dbe3e5') + text(x(tick),220,tick,'middle');
+    }
+    data.forEach(([device,watts,min,max],i) => {
+      const y = 80 + 53*i;
+      drawing += text(8,y+5,device) + text(8,y+23,number(watts)+' W') +
+        line(x(min),y,x(max),y,colors[0],5) + point(x(min),y,colors[0]) + point(x(max),y,colors[0]) +
+        text(x(min),y-11,number(min)+' Wh','middle') + text(x(max),y-11,number(max)+' Wh','middle');
+    });
+  } else {
+    const x = dbm => 96 + (dbm-12)*71;
+    const y = joules => 195 - 310*joules;
+    drawing += text(8,23,headers[0] + ' → ' + label('axis'));
+    for (const tick of [0,.2,.4]) drawing += line(76,y(tick),554,y(tick),'#dbe3e5') + text(64,y(tick)+5,number(tick),'end');
+    for (let site = 1; site <= 2; site++) {
+      const color = colors[site-1];
+      drawing += '<polyline fill="none" stroke="'+color+'" stroke-width="3" points="' +
+        data.map(row=>x(row[0])+','+y(row[site])).join(' ')+'"/>';
+      for (const row of data) {
+        drawing += point(x(row[0]),y(row[site]),color) + text(x(row[0]),y(row[site])+(site===1 ? 19 : -10),number(row[site])+' J','middle');
+      }
+      drawing += text(567,y(data.at(-1)[site])+5,site === 1 ? 'Rainsford' : 'The Narrows');
+    }
+    for (const row of data) drawing += text(x(row[0]),232,row[0]+' dBm','middle');
+  }
+  const description = data.map(row=>row.map(v=>typeof v==='number'?number(v):v).join(' · ')).join('; ');
+  return wrap('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 245" role="img" aria-label="'+esc(title)+
+    '" data-export-name="'+topic+'" data-export-label="'+esc(title)+'"><title>'+esc(title)+'</title><desc>'+
+    esc(headers.join(' · ')+' · '+description)+'</desc><rect width="100%" height="100%" fill="white"/>'+
+    '<g fill="#183346" font-family="Arial, sans-serif" font-size="16">'+drawing+'</g></svg>');
+}
+
+const feedbackGroups = {
+  scenarios: ['sites','duration','revision'],
+  disconnection: ['queue','waiting','meeting'],
+  resources: ['memory','cpu','radio','power','return','boards','total'],
+  model: ['mechanism'],
+  times: ['completed']
+};
+const projectExtensions = ['return','boards','total'];
+
+function selectFeedback(root, group) {
+  const selector = root.querySelector('[data-feedback-select="' + group + '"]');
+  const topic = selector ? selector.value : feedbackGroups[group][0];
+  for (const button of root.querySelectorAll('[data-feedback-group]'))
+    button.setAttribute('aria-pressed', String(button.dataset.feedbackGroup === group));
+  for (const field of root.querySelectorAll('[data-feedback-field]'))
+    field.hidden = field.dataset.feedbackField !== group;
+  for (const panel of root.querySelectorAll('[data-meeting-panel]'))
+    panel.hidden = panel.dataset.meetingPanel !== topic;
+}
+
+function meetingQuestions() {
+  const groups = Object.entries(feedbackGroups);
+  const topics = groups.flatMap(([,items]) => items);
+  const word = (topic, field) => esc(t('dec.questions.' + topic + '.' + field));
+  const buttons = groups.map(([group],i) => '<button type="button" data-feedback-group="' + group +
+    '" aria-pressed="' + (i === 0) + '">' + word('group',group) + '</button>').join('');
+  const fields = groups.map(([group,items],i) => {
+    if (items.length < 2) return '';
+    const option = key => '<option value="' + key + '">' + word(key,'label') + '</option>';
+    const main = items.filter(k=>!projectExtensions.includes(k)).map(option).join('');
+    const extras = items.filter(k=>projectExtensions.includes(k)).map(option).join('');
+    return '<label class="dec-feedback-field" data-feedback-field="'+group+'"'+(i ? ' hidden' : '')+'>'+
+      word('group','measure')+' <select data-feedback-select="'+group+'">'+main+
+      (extras ? '<optgroup label="'+word('group','extra')+'">'+extras+'</optgroup>' : '')+'</select></label>';
+  }).join('');
+  const panels = topics.map((topic,i) => {
+    const headers = t('dec.questions.' + topic + '.headers').split('|');
+    const data = topic === 'completed' ? surveyPolicies.map((policy,i) => [policy, ...surveyScenarios.map(({outcomes}) => {
+      const [count,seconds] = outcomes[i];
+      return count ? (seconds/60/count).toLocaleString(locale(), {maximumFractionDigits:1}) + ' min · ' + count + '/42' : '— · 0/42';
+    })]) : followupTables[topic];
+    const rows = data.map(row => '<tr>' + row.map((value,j) => {
+      let cell = typeof value === 'number' ? value.toLocaleString(locale(), {maximumFractionDigits: 3}) : esc(value);
+      if (j > 0 && topic === 'queue') cell += '/42 ' + esc(t('dec.unit.days'));
+      if (j > 0 && topic === 'waiting') cell += ' min';
+      if (j > 0 && topic === 'total' && typeof value === 'number') cell += ' kWh';
+      if (j > 0 && topic === 'return') cell += '/924';
+      if (j > 1 && topic === 'sites') cell += '/42';
+      return j === 0 ? '<th scope="row">' + cell + '</th>' : '<td>' + cell + '</td>';
+    }).join('') + '</tr>').join('');
+    const table = '<table class="dec-table" aria-label="'+word(topic,'q')+'"><thead><tr>' +
+      headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table>';
+    const chart = meetingChart(topic, headers);
+    const evidence = chart ? chart + '<details class="dec-data-details"><summary>'+esc(t('dec.visual.data'))+'</summary>'+table+'</details>' : table;
+    return '<section class="dec-answer" data-meeting-panel="' + topic + '"' + (i ? ' hidden' : '') + '>' +
+      '<div class="dec-answer-copy"><h3>' + word(topic,'q') + '</h3><p>' + word(topic,'a') + '</p></div>' +
+      '<div class="dec-answer-data">' + evidence + '<p class="slide-caption">' + word(topic,'scope') + '</p></div></section>';
+  }).join('');
+  return '<div class="dec-meeting"><div class="dec-compare-switch" role="group" aria-label="' +
+    esc(t('dec.questions.1')) + '">' + buttons + '</div>' + fields + panels + '</div>';
+}
+
 function coastalExhibit(key) {
   const copy = (i) => esc(t('dec.' + key + '.' + i));
   const lead = (i) => '<p class="slide-lead reveal">' + copy(i) + '</p>';
-  const note = (i) => '<p class="slide-note">' + copy(i) + '</p>';
   const table = (headers, rows) => '<table class="dec-table"><thead><tr>' + headers.map(i =>
     '<th scope="col">' + copy(i) + '</th>').join('') + '</tr></thead><tbody>' + rows.map(row =>
     '<tr>' + row.map(value => '<td>' + value + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
   const number = (n, digits = 0) => n.toLocaleString(locale(), { maximumFractionDigits: digits });
-  const bars = (values, max) => '<svg class="dec-queue-bars" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 174" role="img" aria-label="' +
-    copy(1) + '"><title>' + copy(1) + '</title><desc>' + copy(2) +
-    '</desc><rect width="640" height="174" rx="4" fill="#ffffff"/><g font-family="Arial, sans-serif" font-size="16" fill="#163345">' +
-    values.map(([label,value], index) => {
-      const y = 10 + index * 33;
-      return '<text x="12" y="' + (y+15) + '">' + label + '</text><rect x="76" y="' + y +
-        '" width="500" height="18" rx="2" fill="#e1e9eb"/><rect x="76" y="' + y + '" width="' +
-        (500*value/max) + '" height="18" rx="2" fill="#167976"/><text x="625" text-anchor="end" y="' +
-        (y+15) + '">' + number(value) + '</text>';
-    }).join('') + '</g></svg>';
-  const plot = (file) => '<figure class="slide-chart seminar-figure"><img src="./coastal-review/' +
-    file + '-' + I18N.lang + '.png" alt="' + copy(2) + '"><figcaption class="slide-caption">' + copy(2) + '</figcaption></figure>';
-  if (key === 'maps') {
-    const panel = (image, name) => '<figure><img src="./coastal-review/survey-' + image + '.png" alt=""><figcaption>' + name + '</figcaption></figure>';
-    return '<div class="dec-maps"><figure><div class="dec-grid"></div><figcaption>' + copy(3) +
-      ' · 20 × 12</figcaption></figure>' + panel('rainsford', 'Rainsford Island') + panel('the-narrows', 'The Narrows') +
-      '</div><p class="slide-caption">' + copy(4) + '</p>' + lead(2);
+  const tag = (name) => esc(t('dec.visual.' + name));
+  const links = '<p class="dec-citations"><a href="https://doi.org/10.3390/jmse7090290">Yamamoto et al. (2019)</a> · <a href="https://doi.org/10.1029/98JC02622">Booij et al. (1999)</a></p>';
+  const metric = (value, label) => '<div class="dec-metric"><strong>'+value+'</strong><span>'+label+'</span></div>';
+  const tile = (value, label, body) => '<section class="dec-tile">'+metric(value,label)+'<p>'+body+'</p></section>';
+  const strip = (value) => '<p class="dec-take">'+value+'</p>';
+  const details = (headers, rows) => '<details class="dec-data-details"><summary>'+tag('data')+'</summary>'+table(headers,rows)+'</details>';
+  const bar = (series, columns) => decemberBars(t('dec.'+key+'.1'),series,columns);
+  const fraction = v => number(v)+'/42';
+  const unit = (label,max,format) => ({title:label,max,format});
+  const span = (label,values) => ({label,values});
+  if (key === 'opening') {
+    const charts = [['core', 2, 4], ['recovery', 3, 5]];
+    return '<div class="dec-opening-plots">' + charts.map(([file, description, label]) =>
+      '<figure><img src="./coastal-review/opening-' + file + '-' + I18N.lang +
+      '.png" width="960" height="520" alt="' + copy(description) + '" data-download-label="' +
+      copy(label) + '"><figcaption class="slide-caption">' + copy(file+'Unit') + '</figcaption></figure>').join('') + '</div>';
   }
-  if (key === 'sources') return table([2,3],[
+  if (key === 'maps') return studyComparison();
+  if (key === 'questions') return meetingQuestions();
+  if (key === 'overview') return surveyOverview();
+  if (key === 'environment') return '<div class="dec-triptych">'+
+    tile('2 × WAM-V',copy(2),copy(3))+tile('SWAN',copy(4),copy(5))+tile('Bullet AC',copy(6),copy(7))+'</div>'+links;
+  if (key === 'channel') return '<ol class="dec-signal">'+[2,4,6].map((n,i)=>
+    '<li><span class="dec-signal-mark" aria-hidden="true">'+['∿','1 − (1 − p)⁸','&lt; 50%'][i]+'</span><h3>'+copy(n)+'</h3><p>'+copy(n+1)+'</p></li>').join('')+'</ol>';
+  if (key === 'design') return '<div class="dec-equation">'+
+    metric('42',tag('dates'))+'<b>×</b>'+metric('2',tag('areas'))+'<b>×</b>'+metric('11',tag('missionsPerBlock'))+'<b>=</b>'+metric('924',tag('missions'))+
+    '</div><div class="dec-policy-line">'+[3,5,7].map(n=>'<section><h3>'+copy(n)+'</h3><p>'+copy(n+1)+'</p></section>').join('')+'</div>';
+  if (key === 'sources') return '<div class="dec-source-index">'+table([2,3],[
     ['S1 / S2 / S3',copy(4)],
     ['S4-P · <a href="https://otexts.com/fpp3/simple-methods.html">Hyndman &amp; Athanasopoulos</a>',copy(5)],
     ['S4-T · <a href="https://doi.org/10.1016/j.adhoc.2022.103014">Parasuraman et al.</a>',copy(6)],
     ['S5 · <a href="https://arxiv.org/abs/2309.13494">da Silva et al.</a>',copy(7)]
-  ]) + note(8);
-  if (key === 'rqone') return lead(2) + table([3,4,5,6],[
-    ['Rainsford','S2','42/42',number(136.5,1)],['Rainsford','S4-T','42/42',number(136.5,1)],
-    ['The Narrows','S2','17/42',number(368.0,1)],['The Narrows','S4-T','40/42',number(353.2,1)]
-  ]) + note(7);
-  if (key === 'rqtwo') return plot('primary') + note(3);
-  if (key === 'duration') return lead(2) + table([4,5,6],[
-    ['Rainsford','0 s','0 s'],['The Narrows',number(-332)+' s',number(-332.24,2)+' s']
-  ]) + note(3);
-  if (key === 'rqthree') return lead(2) + table([3,4,5],[
-    [copy(6),number(100),number(17)],[copy(7),number(1109),number(915)]
-  ]) + note(8);
-  if (key === 'revision') return lead(2) + table([5,6,7],[
-    ['S2','29/42','0'],['S3','42/42','0'],['S4-P','31/42','0'],['S4-T','41/42','0']
-  ]) + note(4);
-  if (key === 'queue') return lead(2) + bars([['S2',30],['S3',0],['S4-P',30],['S4-T',11],['S5',4]],42) + note(3);
-  if (key === 'memory') return lead(2) + table([3,4,5,6],[
-    ['S2',number(.62,2),'1','4 B'],['S3',number(38.98,2),'137','548 B'],
-    ['S4-P',number(.67,2),'11','44 B'],['S4-T',number(18.09,2),'70','280 B']
-  ]) + note(7);
-  if (key === 'cost') return lead(2) + table([4,5,6,7,8],[
-    ['S2','17/42',number(417.7,1),number(7.28,2),number(.459,3)],
-    ['S3','42/42',number(367.8,1),number(6.42,2),number(.405,3)],
-    ['S4-P','20/42',number(412.8,1),number(7.20,2),number(.454,3)],
-    ['S4-T','40/42',number(366.7,1),number(6.41,2),number(.404,3)]
-  ]) + note(3);
+  ])+'</div>'+strip(copy(8));
+  if (key === 'rqone') {
+    const rows=[['Rainsford','S2',42,136.5],['Rainsford','S4-T',42,136.5],['The Narrows','S2',17,368],['The Narrows','S4-T',40,353.2]];
+    const comparisons=['Rainsford','The Narrows'].map(site=>span(site,rows.filter(r=>r[0]===site).map(r=>r[2])));
+    const completedMaps = n => fraction(n) + ' ' + t('dec.unit.maps');
+    return lead(2)+decemberBars(t('dec.rqone.1'),comparisons,[unit(t('dec.rqone.s2'),42,completedMaps),unit(t('dec.rqone.s4'),42,completedMaps)],{valueSpace:130})+
+      details([3,4,5,6],rows.map(([site,p,n,min])=>[site,p,fraction(n),number(min,1)]))+strip(copy(7));
+  }
+  if (key === 'rqtwo') {
+    const compared = ['S3', 'S4-P', 'S4-T'];
+    const mapsUnit = esc(t('dec.unit.maps'));
+    const rows = surveyScenarios.map(({site, ghz, outcomes}) => {
+      const cells = compared.map(policy => {
+        const [done, seconds] = outcomes[surveyPolicies.indexOf(policy)];
+        const mean = (seconds / 60 + (42 - done) * 450) / 42;
+        return '<span class="dec-time-bar" aria-hidden="true"><i style="width:' + (100 * mean / 450) +
+          '%"></i></span><b>' + number(mean,1) + ' min</b> <small>' + number(seconds / 60 / done, 1) + ' min · ' + fraction(done) + ' ' + mapsUnit + '</small>';
+      });
+      return [site + ' · ' + number(ghz,1) + ' GHz', ...cells];
+    });
+    const paired = copy('paired');
+    return lead(2) + '<div class="dec-times">' + table(['area','s3','s4p','s4t'], rows) + '</div>' + strip(copy(3)) +
+      '<details class="dec-data-details"><summary>' + paired + '</summary><figure class="slide-chart seminar-figure">' +
+      '<img src="./coastal-review/primary-' + I18N.lang + '.png" alt="' + paired + '"></figure></details>';
+  }
+  if (key === 'rqthree') {
+    const outages = 2283;
+    const scores = [['S4-P',100,17], ['S4-T',1109,915]];
+    const percent = value => number(value, 1) + '%';
+    const rates = scores.map(([policy,hits,falseAlarms]) =>
+      span(policy, [100 * hits / outages, 100 * hits / (hits + falseAlarms)]));
+    const counts = scores.map(([policy,hits,falseAlarms]) =>
+      [policy, number(outages), number(hits), number(hits + falseAlarms), number(falseAlarms)]);
+    return lead(2) + bar(rates, [unit(t('dec.rqthree.recall'),100,percent), unit(t('dec.rqthree.precision'),100,percent)]) +
+      strip(copy(8)) + details([3,'outages',4,'alerts',5], counts);
+  }
+  if (key === 'followup') return '<div class="dec-study-band">'+metric(number(2352),tag('cases'))+'<p>'+copy(2)+'</p></div>'+
+    '<div class="dec-triptych">'+tile('12 · 15 · 18 dBm',copy(3),copy(4))+tile('Q1 ↔ Q3',copy(5),copy(6))+
+    tile('50%',copy(7),copy(8))+'</div>';
+  if (key === 'duration') {
+    const rows=[['Rainsford','7 → 34 s',0,0],['The Narrows','9 → 98 s',-332,-332.24]];
+    const sec=v=>number(v,2)+' s';
+    return lead(2)+'<div class="dec-pair">'+rows.map(([site,window,s2,s4])=>
+      '<section class="dec-tile"><h3>'+site+'</h3>'+metric(window,tag('blackout'))+
+      '<div class="dec-inline-values"><span>S2 <b>'+sec(s2)+'</b></span><span>S4-T <b>'+sec(s4)+'</b></span></div></section>').join('')+'</div>'+
+      details([4,5,6],rows.map(([site,,s2,s4])=>[site,sec(s2),sec(s4)]))+strip(copy(3));
+  }
+  if (key === 'queue') {
+    const series=[['S2',30],['S3',0],['S4-P',30],['S4-T',11],['S5',4]].map(([p,v])=>span(p,[v]));
+    return lead(2)+bar(series,[{...unit(t('dec.visual.daysWithout'),42,fraction),segments:true}])+strip(copy(3));
+  }
+  if (key === 'revision') {
+    const rows=[['S2',29,0],['S3',42,0],['S4-P',31,0],['S4-T',41,0]];
+    return lead(2)+'<div class="dec-result-split">'+bar(rows.map(([p,days])=>span(p,[days])),[unit(t('dec.revision.6'),42,fraction)])+
+      '<aside>'+metric('0',copy(7))+'</aside></div>'+details([5,6,7],rows.map(([p,v,s])=>[p,fraction(v),s]))+strip(copy(4));
+  }
+  if (key === 'memory') {
+    const rows=[['S2',.62,1],['S3',38.98,137],['S4-P',.67,11],['S4-T',18.09,70]];
+    return lead(2)+bar(rows.map(([p,avg,peak])=>span(p,[avg,peak])),[unit(t('dec.memory.4'),140,v=>number(v,2)),unit(t('dec.memory.5'),140,number)])+
+      details([3,4,5,6],rows.map(([p,avg,peak])=>[p,number(avg,2),peak,(peak*4)+' B']))+strip('<b>137 × 4 B = 548 B.</b> '+copy(7));
+  }
+  if (key === 'cost') {
+    const rows=[['S2',17,417.7,7.28,.459],['S3',42,367.8,6.42,.405],['S4-P',20,412.8,7.20,.454],['S4-T',40,366.7,6.41,.404]];
+    return lead(2)+bar(rows.map(([p,,on,tx,rf])=>span(p,[on,tx,rf])),[unit(t('dec.cost.6'),450,v=>number(v,1)),unit(t('dec.cost.7'),8,v=>number(v,2)),unit(t('dec.cost.8'),.5,v=>number(v,3))])+
+      details([4,5,6,7,8],rows.map(([p,done,on,tx,rf])=>[p,fraction(done),number(on,1),number(tx,2),number(rf,3)]))+strip(copy(3));
+  }
+
+  if (key === 'batterydecision') {
+    const source = '<a href="https://oceanpowertechnologies.com/products/unmanned-surface-vehicles/wam-v-16/" target="_blank" rel="noopener noreferrer">' + copy('source') + '</a>';
+    return '<div class="dec-pair">' + tile('450 min',copy(2),copy(3)) +
+      tile('14 / 21 kWh',copy(4),copy(5)) + '</div>' + strip(copy(6)) + '<p class="dec-citations">' + source + '</p>';
+  }
+  if (key === 'allocation') {
+    return '<div class="dec-pair">' + tile(copy(2),copy(3),copy(4)) +
+      tile(copy(5),copy(6),copy(7) + ' <a href="https://www.roboticsproceedings.org/rss01/p45.pdf" target="_blank" rel="noopener noreferrer">Lagoudakis et al. (2005)</a>') + '</div>' +
+      '<table class="dec-table"><caption>' + copy(8) + '</caption><thead><tr>' +
+      [9,10,11,12].map(i=>'<th scope="col">'+copy(i)+'</th>').join('') +
+      '</tr></thead><tbody><tr><th scope="row">A</th><td>600 m</td><td>100 m</td><td>700 m</td></tr>' +
+      '<tr><th scope="row">B</th><td>200 m</td><td>180 m</td><td><strong>380 m</strong></td></tr></tbody></table>' +
+      strip(copy(13));
+  }
+  if (key === 'closing') return '<div class="dec-pair dec-decisions">'+
+    tile('S3',copy(2),copy(3))+tile('S4-T',copy(4),copy(5))+'</div>';
 }
 
 function decemberSlide(key) {
-  const copy = (i) => esc(t('dec.' + key + '.' + i));
-  const title = '<h2 class="slide-h reveal">' + copy(1) + '</h2>';
+  const title='<h2 class="slide-h reveal">'+esc(t('dec.'+key+'.1'))+'</h2>';
   const exhibit = coastalExhibit(key);
-  if (exhibit) return title + exhibit;
-  const lead = (i) => '<p class="slide-lead reveal">' + copy(i) + '</p>';
-  const list = (first) => '<ul class="slide-list reveal">' + [first, first + 2, first + 4].map(
-    i => '<li><b>' + copy(i) + '</b>' + copy(i + 1) + '</li>').join('') + '</ul>';
-  if (key === 'opening') return '<div class="slide-title-grid"><div><p class="slide-kicker">KTH · II2202</p><h2 class="slide-hero">' +
-    copy(1) + '</h2>' + lead(2) + '<p class="slide-authors">Andrea Lo Iacono · Ettore Mugisha Cirillo</p></div>' +
-    '<img class="dec-cover-map" src="./coastal-review/survey-the-narrows.png" alt="The Narrows"></div>';
-  if (key === 'environment') return title + list(2) + '<p class="slide-caption"><a href="https://doi.org/10.3390/jmse7090290">Yamamoto et al. (2019)</a> · <a href="https://doi.org/10.1029/98JC02622">Booij et al. (1999)</a></p>';
-  if (['channel','closing'].includes(key)) return title + list(2);
-  if (['design','followup'].includes(key)) return title + lead(2) + list(3);
+  if (key === 'opening') return '<header class="dec-opening-head"><p class="slide-kicker">KTH · II2202</p>'+
+    title+'</header>'+exhibit+'<p class="dec-opening-authors">Andrea Lo Iacono · Ettore Mugisha Cirillo</p>';
+  return title+exhibit;
 }
 
 function renderSlide() {
@@ -1819,6 +2206,21 @@ function syncFields() {
 
 /* ---------- events ---------- */
 document.addEventListener("click", async (event) => {
+  const scenario = event.target.closest('[data-survey-scenario]');
+  if (scenario) {
+    const root = scenario.closest('.dec-overview');
+    for (const button of root.querySelectorAll('[data-survey-scenario]'))
+      button.setAttribute('aria-pressed', String(button === scenario));
+    root.querySelector('tbody').innerHTML = surveyOverviewRows(Number(scenario.dataset.surveyScenario));
+    return;
+  }
+  const groupButton = event.target.closest('[data-feedback-group]');
+  if (groupButton) {
+    selectFeedback(groupButton.closest('.dec-meeting'), groupButton.dataset.feedbackGroup);
+    return;
+  }
+  const comparison = event.target.closest("[data-compare-topic]");
+  if (comparison) { chooseComparison(comparison.dataset.compareTopic); return; }
   const nav = event.target.closest("button[data-view], a[data-view]");
   if (nav) view(nav.dataset.view);
   const lang = event.target.closest("[data-lang]");
