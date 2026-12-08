@@ -26,7 +26,7 @@ const CoastalView = (() => {
     if (list.dataset.language === I18N.lang) return;
     const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), d => d.dataset.key));
     const panels = [];
-    for (const key of decemberPanels) {
+    for (const key of presentationPanels) {
       const content = coastalExhibit(key);
       if (!content) continue;
       const title = I18N.t("dec." + key + ".1");

@@ -1409,9 +1409,14 @@ const SCHEDULE = [
   { id: "final", from: "2026-11-26", to: null, lead: "both", status: "todo", deck: "final", versionDate: "2026-10-27" },
   { from: "2026-11-26", to: "2026-11-26", deck: "seminar" },
   { from: "2026-12-04", to: "2026-12-04", deck: "december" },
+  { from: "2026-12-11", to: "2026-12-11", deck: "rehearsal" },
+  { from: "2026-12-15", to: "2026-12-15", deck: "final-seminar" },
 ];
-const decemberPanels = ["opening","maps","environment","channel","design","sources","overview","rqone","rqtwo","rqthree","questions","followup","duration","queue","revision","memory","cost","closing","batterydecision","allocation"];
+const finalTalk = { section: "talk.section.", slides: ["cover", "problem", "background", "rules", "field", "surveys", "alerts", "conclusions"] };
+const presentationPanels = ["surveys","alerts","opening","maps","environment","channel","design","sources","overview","rqone","rqtwo","rqthree","questions","followup","duration","queue","revision","memory","cost","closing","batterydecision","allocation"];
 const DECKS = {
+  rehearsal: finalTalk,
+  "final-seminar": finalTalk,
   december: { section: "dec.section.", slides: ["opening","maps","overview","rqone","rqtwo","rqthree","questions","batterydecision","allocation","channel"] },
   checkpoint: { section: "cp.section.", slides: ["recap", "policies", "algorithm", "data", "results", "warning", "procedure", "next"] },
   // The 27 October results deck, kept as the draft of the final presentation.
@@ -1441,7 +1446,7 @@ function renderDeckPicker() {
   $("deck-picker").innerHTML = deckEvents().map((e) => {
     const when = e.to == null ? (e.from <= today ? "draft" : "upcoming") : e.to < today ? "past" : e.from <= today ? "today" : "upcoming";
     const date = dayLabel(e.versionDate || e.from);
-    const badge = e.deck === "seminar" ? t("seminar.badge") : e.deck === "final" ? t("pres.when.draft") : t(`pres.when.${when}`);
+    const badge = e.deck === "seminar" ? t("seminar.badge") : (e.deck === "final" || DECKS[e.deck] === finalTalk) ? t("pres.when.draft") : t(`pres.when.${when}`);
     return `<button class="deck-choice${e.deck === state.deck ? " active" : ""}" data-deck="${e.deck}" aria-pressed="${e.deck === state.deck}"><span class="mono">${esc(date)}</span><b>${esc(t(`pres.deck.${e.deck}`))}</b><small>${esc(badge)} · ${esc(t("pres.slideCount", { n: DECKS[e.deck].slides.length }))}</small></button>`;
   }).join("");
 }
@@ -1783,6 +1788,9 @@ const surveyScenarios = [
   { site: 'The Narrows', ghz: 5, outcomes: [[0,0],[32,704884],[42,922263],[33,721554],[42,896133],[42,1075234]] }
 ];
 const surveyPolicies = ['S1', 'S2', 'S3', 'S4-P', 'S4-T', 'S5'];
+const referenceOutages = 2283;
+// Predictor, timely warnings, false alarms on the same 168 reference routes.
+const referenceWarnings = [['S4-P', 100, 17], ['S4-T', 1109, 915]];
 function surveyOverviewRows(index) {
   const format = minutes => minutes.toLocaleString(locale(), {maximumFractionDigits: 1});
   return surveyScenarios[index].outcomes.map(([done, seconds], i) => {
@@ -1971,6 +1979,23 @@ function coastalExhibit(key) {
   const fraction = v => number(v)+'/42';
   const unit = (label,max,format) => ({title:label,max,format});
   const span = (label,values) => ({label,values});
+  if (key === 'surveys') {
+    const header = ['<th scope="col">'+copy('scenario')+'</th>', ...surveyPolicies.map(p => '<th scope="col">'+p+'</th>')];
+    const rows = surveyScenarios.map(({site, ghz, outcomes}) =>
+      '<tr><th scope="row">'+site+' · '+number(ghz,1)+' GHz</th>'+outcomes.map(([done]) =>
+        '<td><span class="dec-count-track" aria-hidden="true"><i style="width:'+100*done/42+'%"></i></span>'+fraction(done)+'</td>').join('')+'</tr>');
+    return '<table class="dec-table talk-outcomes"><caption>'+copy('caption')+'</caption><thead><tr>'+header.join('')+
+      '</tr></thead><tbody>'+rows.join('')+'</tbody></table>'+strip(copy('time'))+'<p class="slide-caption">'+copy('repeat')+'</p>';
+  }
+  if (key === 'alerts') {
+    const series = referenceWarnings.map(([label, hits, falseAlarms]) => ({
+      label, values: [100*hits/referenceOutages, 100*hits/(hits+falseAlarms)]
+    }));
+    const counts = referenceWarnings.map(([label,hits,falseAlarms]) =>
+      [label,number(hits)+' / '+number(referenceOutages),number(hits)+' / '+number(hits+falseAlarms),number(falseAlarms)]);
+    return lead('routes')+decemberBars(t('dec.alerts.1'),series,['recall','precision'].map(k =>
+      unit(t('dec.alerts.'+k),100,v => number(v,1)+'%')))+table(['predictor','recall','precision','false'],counts);
+  }
   if (key === 'opening') {
     const charts = [['core', 2, 4], ['recovery', 3, 5]];
     return '<div class="dec-opening-plots">' + charts.map(([file, description, label]) =>
@@ -2019,8 +2044,8 @@ function coastalExhibit(key) {
       '<img src="./coastal-review/primary-' + I18N.lang + '.png" alt="' + paired + '"></figure></details>';
   }
   if (key === 'rqthree') {
-    const outages = 2283;
-    const scores = [['S4-P',100,17], ['S4-T',1109,915]];
+    const outages = referenceOutages;
+    const scores = referenceWarnings;
     const percent = value => number(value, 1) + '%';
     const rates = scores.map(([policy,hits,falseAlarms]) =>
       span(policy, [100 * hits / outages, 100 * hits / (hits + falseAlarms)]));
@@ -2086,10 +2111,50 @@ function decemberSlide(key) {
   return title+exhibit;
 }
 
+function finalTalkSlide(key) {
+  const word = name => esc(t('talk.' + name));
+  const heading = label => '<h2 class="slide-h">'+label+'</h2>';
+  const item = (label, body) => '<li><b>'+label+'</b><span>'+body+'</span></li>';
+  const note = name => '<p class="dec-take">'+word(name)+'</p>';
+  const map = (slug, label) => '<figure><img src="./coastal-review/survey-'+slug+'.png" alt="'+label+'"><figcaption>'+label+'</figcaption></figure>';
+  if (key === 'cover') {
+    const event = SCHEDULE.find(e => e.deck === state.deck);
+    return '<div class="slide-title-grid"><header><p class="slide-kicker">KTH · II2202 · '+esc(dayLabel(event.from,true))+
+      '</p><h2 class="slide-hero">'+word('title')+'</h2><p class="slide-authors">Andrea Lo Iacono · Ettore Mugisha Cirillo</p></header>'+
+      '<div class="talk-map">'+map('the-narrows','The Narrows · Boston Harbor')+'</div></div>';
+  }
+  if (key === 'surveys' || key === 'alerts') return heading(esc(t('dec.'+key+'.1')))+coastalExhibit(key);
+  const title = heading(word(key+'.title'));
+  if (key === 'problem') return title+'<div class="slide-split"><div>'+comparisonEvidence('coverage','after')+
+    '<p class="slide-note">'+word('problem.context')+'</p></div><ul class="slide-list">'+[1,2,3].map(n =>
+      item('RQ'+n,word('rq'+n))).join('')+'</ul></div>';
+  if (key === 'background') {
+    const papers = [
+      ['allocation', 'Lagoudakis et al. (2005)', 'https://www.roboticsproceedings.org/rss01/p45.html'],
+      ['signal', 'Parasuraman et al. (2023)', 'https://doi.org/10.1016/j.adhoc.2022.103014'],
+    ];
+    return title+'<div class="dec-pair">'+papers.map(([topic, author, url]) =>
+      '<section class="dec-tile"><h3>'+word('background.'+topic)+'</h3><p>'+word('background.'+topic+'.finding')+
+      '</p><p><a href="'+url+'" target="_blank" rel="noopener noreferrer">'+author+'</a></p></section>'
+    ).join('')+'</div>'+note('background.question');
+  }
+  if (key === 'rules') return title+'<div class="dec-pair">'+[['S2','S3','S1'],['S4-P','S4-T','S5']].map(group =>
+    '<ul class="slide-list">'+group.map(p => item(p,word('rule.'+p))).join('')+'</ul>').join('')+'</div>'+
+    '<p class="slide-caption">'+word('rules.source')+'</p>';
+  if (key === 'field') return title+'<div class="slide-split"><div class="dec-compare-maps">'+map('rainsford','Rainsford Island')+
+    map('the-narrows','The Narrows')+'</div><table class="dec-table"><caption>'+word('field.radio')+'</caption><thead><tr>'+
+    ['band','power','gain'].map(k=>'<th scope="col">'+word('field.'+k)+'</th>').join('')+'</tr></thead><tbody>'+
+    [[2.412,18,5],[5.240,16,7]].map(([ghz,dbm,dbi])=>'<tr><td>'+ghz.toLocaleString(locale(),{minimumFractionDigits:3})+
+    ' GHz</td><td>'+dbm+' dBm</td><td>'+dbi+' dBi</td></tr>').join('')+'</tbody></table></div>'+note('field.design')+
+    '<p class="slide-caption">'+word('field.success')+'</p>';
+  return title+'<div class="dec-pair">'+['conclusion','next'].map(k =>
+    '<section class="dec-tile"><h3>'+word(k+'.label')+'</h3><p>'+word(k+'.body')+'</p></section>').join('')+'</div>';
+}
+
 function renderSlide() {
   renderDeckPicker();
   const empty = !deckSlides().length;
-  const showSlides = !empty && (state.deck === "december" || Boolean(state.catalog));
+  const showSlides = !empty && (state.deck === "december" || DECKS[state.deck] === finalTalk || Boolean(state.catalog));
   const notice = $("deck-empty");
   notice.hidden = showSlides;
   notice.textContent = t(empty ? "pres.empty" : "pres.waitForData");
@@ -2115,6 +2180,8 @@ function renderSlide() {
   $("deck-section").textContent = t(`${deck.section}${key}`);
   $("deck-progress").style.width = `${(100 * (state.slide + 1)) / SLIDES.length}%`;
   const slidesForDeck = {
+    rehearsal: () => finalTalkSlide(key),
+    "final-seminar": () => finalTalkSlide(key),
     december: () => decemberSlide(key),
     seminar: () => seminarSlide(key, completed),
     final: () => body(),

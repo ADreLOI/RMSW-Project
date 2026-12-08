@@ -421,6 +421,14 @@ tr.selected { background: var(--accent-soft); }
 .dec-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .dec-table th, .dec-table td { text-align: start; padding: .5em .65em; border-bottom: 1px solid var(--border); }
 .dec-table th { color: var(--muted-foreground); }
+.talk-map figure { margin: 0; }
+.talk-map img { display: block; width: 100%; max-height: 28cqi; object-fit: contain; background: #deedf2; }
+.talk-map figcaption, .talk-outcomes caption, .slide-split .dec-table caption { text-align: start; padding: .5em 0; font-weight: 600; }
+.talk-outcomes .dec-count-track { display: block; width: 100%; margin: 0 0 .25em; }
+@container (max-width: 640px) {
+  .deck-body:has(.talk-outcomes) { overflow-x: auto; }
+  .talk-outcomes th, .talk-outcomes td { padding-inline: .25em; }
+}
 .dec-overview .dec-table { font-size: .9em; }
 .dec-overview .dec-table tbody th { color: inherit; font-weight: 400; }
 .dec-count-track { display: inline-block; vertical-align: middle; width: 3em; height: .42em; margin-inline-end: .5em; background: #e1e9eb; }

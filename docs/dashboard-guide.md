@@ -14,7 +14,7 @@ Coastal Results has separate survey and radio views. The survey curve displays t
 | Results | Mission results | Coverage over time and the six strategies for the selected site and radio. Time to full sonar coverage and end of planned passes are reported separately. |
 | Results | Previous study | The original grid replay, radio view, event log, retained study results, workflow launcher and original guide. Use the archive for the former simulation controls. |
 | Education | Guide | How the coastal sonar coverage metric works and how to read a mission. |
-| Education | Presentation | Tutor checkpoint, preliminary results, II2202 seminar and the empty 4 December deck. |
+| Education | Presentation | Select a dated deck. The 11 December rehearsal and 15 December final seminar share an eight-slide draft in English and Italian. Their coastal results are also available under Mission results. |
 
 EN / IT switches language on each view. The two status cards track the browser's relay connection and the Python engine independently. The local Docker web service mounts the dashboard assets read-only from the checkout. After recreating the local web container once, refresh the browser to see subsequent HTML, CSS and JavaScript edits.
 
