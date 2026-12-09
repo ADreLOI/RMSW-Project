@@ -4,11 +4,10 @@ const CoastalView = (() => {
   const el = (name) => document.getElementById("coastal-" + name);
   const tr = (key, vars) => I18N.t("coastal." + key, vars);
   const policies = ["S1", "S2", "S3", "S4-P", "S4-T", "S5"];
-  let payload, loading, run, timer, lastJob, customReplay;
-  let engineReady = false, engineOnline = false, submitting = false, fetching = false, jobs = [], fault = "";
-  let campaignInputs = null, campaignFault = "", acceptsDates = false;
-  let caseList = [], selectionVersion = 0, sampledDistance, replayDay, replayLabel;
-  const radioView = () => document.body.dataset.view === "coastal-radio";
+  let payload, run, timer, sampledDistance, replayDay;
+  let engineReady = false, engineOnline = false, submitting = false, jobs = [], campaignInputs;
+  let selectionVersion = 0, selectedKey = "", activeReplay = "", replayError = "";
+  let fault = "", campaignFault = "";
   const separation = f => Math.hypot(f[1]-f[3], f[2]-f[4]);
   const reportCharts = [
     ["successRate", "%", r => r.full == null ? 0 : 100],
@@ -20,7 +19,7 @@ const CoastalView = (() => {
   ];
   let campaignReport = null, reportError = "", reportVersion = 0;
   const archivedCampaign = "20261202T213759-2bb38233";
-  let reviewLoading, reviewLanguage;
+  let reviewLoading, reviewLanguage, bundledReports;
   function drawExhibits() {
     const list = el("exhibit-list");
     if (list.dataset.language === I18N.lang) return;
@@ -242,17 +241,53 @@ const CoastalView = (() => {
       }
     });
   }
+  const studySources = {"coastal-75":"coastal-all75", "coastal-42":archivedCampaign};
+  const isReport = page => Object.hasOwn(studySources,page) || page === "campaign-report";
+  const scenes = new Map();
+  let activeSource = null;
+  function openReport(page) {
+    const mount = document.getElementById(page+"-mount");
+    const workspace = document.getElementById("campaign-workspace");
+    if (workspace.parentNode !== mount) {
+      mount.append(workspace);
+      document.getElementById("campaign-deep").open = false;
+      el("more-charts").open = page === "campaign-report";
+    }
+    if (page === "coastal-42") { drawReview(); drawExhibits(); }
+    const source = studySources[page] ?? el("report-source").value;
+    if (source !== activeSource || reportError) loadReport(source);
+    else drawReport();
+  }
   function drawReport() {
-    if (!payload || document.body.dataset.view !== "coastal-results") return;
-    drawReview();
-    const source = el("report-source").value;
+    const page = document.body.dataset.view;
+    if (!isReport(page)) return;
+    const source = activeSource;
     const records = campaignReport?.rows;
     el("report-body").hidden = !records;
     if (!records) {
       el("report-status").textContent = reportError || tr(source ? "loading" : "awaitCampaign");
       return;
     }
-    const {site,radio} = choice();
+    const selected = scenes.get(page) || "the-narrows|2.4";
+    const [site,radio] = selected.split("|");
+    const buttons = [];
+    for (const [area,label] of [["the-narrows","The Narrows"],["rainsford","Rainsford"]]) {
+      for (const band of ["2.4","5"]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "scenario-button";
+        const value = area+"|"+band;
+        button.textContent = label+" · "+band+" GHz";
+        button.setAttribute("aria-pressed",String(selected === value));
+        button.onclick = () => {
+          scenes.set(page,value);
+          drawReport();
+          document.querySelector('#campaign-scenarios [aria-pressed="true"]').focus();
+        };
+        buttons.push(button);
+      }
+    }
+    document.getElementById("campaign-scenarios").replaceChildren(...buttons);
     const groups = policies.map(policy => records.filter(r => r.site === site && r.policy === policy &&
       r.profile === (policy === "S1" ? "independent" : radio)));
     if (groups.some(group => !group.length)) {
@@ -261,6 +296,16 @@ const CoastalView = (() => {
     const trend = new Map(groups[policies.indexOf("S4-T")].map(r => [r.date,(r.full ?? r.limit)/60]));
     const label = source;
     el("report-status").textContent = tr("reportScope",{source:label,days:trend.size});
+    const featured = source === "coastal-all75";
+    el("all75").hidden = !featured;
+    document.getElementById("campaign-deep").hidden = !featured;
+    const campaignPage = Object.hasOwn(studySources,page);
+    document.getElementById("campaign-findings").hidden = !campaignPage;
+    if (campaignPage) {
+      el("report-status").textContent = "";
+      StudyFindings.coastal(campaignReport,groups,site,radio,source);
+    }
+    if (featured) CoastalAllDays.render(campaignReport, groups, site, radio, reportPlot);
     const format = value => value.toLocaleString(I18N.lang,{maximumFractionDigits:2});
     el("rows").replaceChildren(...groups.map(group => {
       const successes = group.filter(r => r.full != null);
@@ -410,21 +455,31 @@ const CoastalView = (() => {
       document.getElementById(id).querySelector("svg").dataset.filename = [key,site,radio,source].join("-")+".png";
     }
   }
-  async function loadReport() {
+  async function loadReport(source) {
     const version = ++reportVersion;
-    const source = el("report-source").value;
+    activeSource = source;
     campaignReport = null; reportError = ""; drawReport();
     if (!source) return;
     try {
-      const rows = source === archivedCampaign ? await reviewFile("primary.json") :
-        await api("/api/download?dataset="+encodeURIComponent(source)+"&name=campaign%2Freport.json");
+      let rows;
+      if (source === "coastal-all75" || source === archivedCampaign) {
+        bundledReports ??= reviewFile("primary.json").catch(error => {
+          bundledReports = null;
+          throw error;
+        });
+        const catalog = await bundledReports;
+        rows = source === archivedCampaign ? catalog : catalog.campaigns?.[source];
+        if (!rows) throw Error(source);
+      } else {
+        rows = await api("/api/download?dataset="+encodeURIComponent(source)+"&name=campaign%2Freport.json");
+      }
       if (version === reportVersion) campaignReport = rows;
     } catch {
       if (version === reportVersion) reportError = tr("noReport");
     }
     drawReport();
   }
-  el("report-source").addEventListener("change",loadReport);
+  el("report-source").addEventListener("change", () => loadReport(el("report-source").value));
   function fileName(chart) {
     return [chart, run.site, replayDay.slice(0, 10), run.policy, run.profile, run.events_sha256.slice(0,8)].join("-") + ".png";
   }
@@ -458,11 +513,11 @@ const CoastalView = (() => {
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
   function baseScale() {
-    const [rows, cols] = payload.maps[run.site].shape;
+    const [rows, cols] = payload.maps[el("site").value].shape;
     return Math.min((canvas.width - 32) / cols, (canvas.height - 32) / rows);
   }
   function applyCamera(zoom, x, y) {
-    const [rows, cols] = payload.maps[run.site].shape;
+    const [rows, cols] = payload.maps[el("site").value].shape;
     const k = baseScale() * zoom;
     const maxX = Math.max(0, (cols * k + 32 - canvas.width) / 2);
     const maxY = Math.max(0, (rows * k + 32 - canvas.height) / 2);
@@ -522,22 +577,6 @@ const CoastalView = (() => {
     });
   }
 
-  let weatherCache;
-  function localWeather(site, date) {
-    if (date === payload.date) return payload.water?.[site];
-    const packed = payload.weatherByDay?.[date]?.[site];
-    if (!packed) return null;
-    if (weatherCache?.site === site && weatherCache.date === date) return weatherCache.field;
-    const {points,times} = payload.water[site];
-    const bytes = Uint8Array.from(atob(packed), c => c.charCodeAt(0));
-    if (bytes.length !== points.length * times.length * 6) return null;
-    const view = new DataView(bytes.buffer);
-    let offset = 0;
-    const next = () => { const v=view.getInt16(offset,true)/1000; offset+=2; return v; };
-    const field = {points,times,samples:times.map(()=>points.map(()=>[next(),next(),next()]))};
-    weatherCache = {site,date,field};
-    return field;
-  }
   function drawWater(ctx, t, scale, field) {
     const legend = el("water-legend");
     if (!field) { legend.textContent = tr("noWater"); return; }
@@ -575,8 +614,8 @@ const CoastalView = (() => {
   }
   function draw() {
     const idx = Number(el("time").value);
-    const frame = run.frames[idx];
-    const map = payload.maps[run.site];
+    const frame = run?.frames[idx];
+    const map = payload.maps[el("site").value];
     const ctx = canvas.getContext("2d");
     const [rows, cols] = map.shape;
     const scale = baseScale() * camera.zoom;
@@ -593,11 +632,9 @@ const CoastalView = (() => {
       ctx.fillStyle = color;
       for (const [row, col, width] of strips) ctx.fillRect(col, row, width, 1.02);
     }
-    if (el("content").classList.contains("awaiting-coastal-replay")) {
-      const minutes = Number(el("weather-time").value);
-      el("preview-time").textContent = minutes + " min";
-      drawWater(ctx,minutes*60,scale,localWeather(run.site,el("date").value));
-      canvas.setAttribute("aria-label",tr("noDateCase"));
+    if (!run) {
+      el("water-legend").textContent = "";
+      canvas.setAttribute("aria-label",el("source").textContent);
       return;
     }
     // Each frame stores the size of the observed prefix, including after a backward seek.
@@ -608,7 +645,7 @@ const CoastalView = (() => {
         ctx.fillRect(cell % cols, Math.floor(cell / cols), 1.02, 1.02);
       }
     }
-    drawWater(ctx,frame[0],scale,run.water || localWeather(run.site,replayDay));
+    drawWater(ctx,frame[0],scale,run.water);
     for (const [offset, color] of [[1, "#124bae"], [3, "#a84809"]]) {
       const point = sample => [(sample[offset + 1] / map.step + .5), (sample[offset] / map.step + .5)];
       ctx.beginPath();
@@ -657,7 +694,8 @@ const CoastalView = (() => {
     el("distance").textContent = Math.round(Math.hypot(frame[1]-frame[3],frame[2]-frame[4])).toLocaleString(I18N.lang) + " m";
     const progress = tr("at", {time: clock(frame[0]), coverage: percent(frame[5], run.target_pixels)});
     el("clock").textContent = clock(frame[0]) + " / " + clock(run.restricted_s);
-    el("chart-readout").textContent = clock(frame[0]) + " · " + (radioView() ? el("distance").textContent : el("covered").textContent);
+    el("chart-readout").textContent = clock(frame[0]) + " · " + el("covered").textContent;
+    el("radio-readout").textContent = clock(frame[0]) + " · " + el("distance").textContent;
     for (const [boat, offset] of [["a",1],["b",3]]) {
       const fields = el("boat-" + boat).querySelectorAll("dd");
       const previous = run.frames[idx-1];
@@ -666,13 +704,18 @@ const CoastalView = (() => {
       fields[1].textContent = Math.round(travelled[idx]).toLocaleString(I18N.lang) + " m";
       fields[2].textContent = previous ? ((travelled[idx]-travelled[idx-1]) / (frame[0]-previous[0])).toLocaleString(I18N.lang,{maximumFractionDigits:2}) + " m/s" : "—";
     }
-    const cursor = el("cursor");
-    const x = chartX(frame[0]);
-    cursor.setAttribute("x1", x); cursor.setAttribute("x2", x);
+    for (const cursor of [el("cursor"),el("radio-cursor")]) {
+      const x = chartX(frame[0]);
+      cursor.setAttribute("x1", x); cursor.setAttribute("x2", x);
+    }
     el("time").setAttribute("aria-valuetext", progress);
     canvas.setAttribute("aria-label", tr("mapAlt", {site: el("site").selectedOptions[0].text, policy: run.policy, progress}));
   }
   function drawHistory() {
+    drawHistoryChart(graph,false);
+    drawHistoryChart(el("radio-history"),true);
+  }
+  function drawHistoryChart(graph,radio) {
     chartWidth = Math.max(250, Math.round(graph.getBoundingClientRect().width) || 760);
     const h = 212, bottom = 164, top = 12;
     const hours = Math.max(0.5, Math.ceil(run.restricted_s / 1800) / 2);
@@ -685,11 +728,11 @@ const CoastalView = (() => {
       if (label != null) node.textContent = label;
       graph.append(node);
     }
-    const radio = radioView();
+
     const note = [tr(radio ? "radioCurve" : "coverCurve"), run.blackouts.length ? tr("radioBands") : "", tr("chartSeek")].filter(Boolean).join(" ");
-    el("graph-title").textContent = tr(radio ? "radioDistance" : "curve");
+    el(radio ? "radio-graph-title" : "graph-title").textContent = tr(radio ? "radioDistance" : "curve");
     graph.dataset.filename = fileName(radio ? "radio" : "sonar");
-    el("history-note").textContent = note;
+    el(radio ? "radio-history-note" : "history-note").textContent = note;
     graph.setAttribute("aria-label", note);
     const values = run.frames.map(f => radio ? separation(f) : 100*f[5]/run.target_pixels);
     const ceiling = radio ? Math.max(100, Math.ceil(Math.max(...values)/100)*100) : 100;
@@ -711,85 +754,97 @@ const CoastalView = (() => {
     put("polyline", {points:run.frames.map((f,i)=>chartX(f[0]).toFixed(2)+","+y(values[i]).toFixed(2)).join(" "),
       fill:"none", stroke:"#124bae","stroke-width":2.5});
     const cx = chartX(run.frames[Number(el("time").value)]?.[0] || 0);
-    put("line", {id:"coastal-cursor", class:"time-cursor", x1:cx, x2:cx, y1:top,y2:bottom,stroke:"#233648","stroke-width":1,"stroke-dasharray":"3 3"});
+    put("line", {id:radio ? "coastal-radio-cursor" : "coastal-cursor", class:"time-cursor", x1:cx, x2:cx, y1:top,y2:bottom,stroke:"#233648","stroke-width":1,"stroke-dasharray":"3 3"});
   }
   new ResizeObserver(() => {
     const width = Math.round(graph.getBoundingClientRect().width);
     if (run && width > 0 && Math.max(250,width) !== chartWidth) drawHistory();
   }).observe(graph);
-  function show(reset) {
-    if (!el("date").options.length) {
-      for (const day of payload.calendar || [payload.date]) el("date").add(new Option(day.slice(0,16).replace("T"," ")+" UTC",day));
-    }
-    const site = el("site").value, band = el("radio").value;
-    const runs = policies.map((policy) => payload.runs.find((r) =>
-      r.site === site && r.policy === policy && r.profile === (policy === "S1" ? "independent" : band)));
-    const pilot = runs.find((r) => r.policy === el("policy").value);
-    const useJob = customReplay && (customReplay.date || payload.date) === el("date").value && customReplay.site === site && customReplay.policy === pilot.policy && customReplay.profile === pilot.profile;
-    if (run?.site !== site) { Object.assign(camera, {zoom: 1, x: 0, y: 0}); pointers.clear(); }
-    const next = useJob ? customReplay : pilot;
-    if (run !== next) {
-      sampledDistance = {};
-      for (const offset of [1,3]) {
-        let total = 0;
-        sampledDistance[offset] = next.frames.map((f,i,frames) => {
-          if (i) total += Math.hypot(f[offset]-frames[i-1][offset],f[offset+1]-frames[i-1][offset+1]);
-          return total;
-        });
-      }
-    }
-    run = next;
-    replayDay = run.date || payload.date;
-    replayLabel = tr(useJob ? (run.date && customReplay.campaignId ? "batch" : "newReplay") : "pilotReplay") + " · " + replayDay.slice(0,10) + " · " + run.policy + (run.policy === "S1" ? "" : " · " + run.profile + " GHz");
-    el("geography").textContent = tr(site === "rainsford" ? "islandNote" : "channelNote");
+  function choice() {
+    return {study:"coastal-all75", site:el("site").value, date:el("date").value,
+      radio:el("radio").value, policy:el("policy").value};
+  }
+  function sameScenario(trace,c) {
+    return trace && trace.site === c.site && trace.date === c.date && trace.policy === c.policy &&
+      trace.profile === (c.policy === "S1" ? "independent" : c.radio);
+  }
+  function show() {
+    const c = choice();
+    el("content").classList.toggle("awaiting-coastal-replay",!run);
     el("map-name").textContent = el("site").selectedOptions[0].text;
-    el("radio").disabled = run.policy === "S1" && document.body.dataset.view === "coastal";
-    const waiting = !useJob && el("date").value !== payload.date;
-    el("content").classList.toggle("awaiting-coastal-replay",waiting);
-    el("preview-clock").hidden = !waiting || !payload.weatherByDay?.[el("date").value]?.[site];
-    el("source").textContent = waiting ? tr("noDateCase") : replayLabel;
-    el("result-source").textContent = replayLabel;
-    el("back-pilot").hidden = !useJob;
-    drawReport();
+    el("geography").textContent = tr(c.site === "rainsford" ? "islandNote" : "channelNote");
+    el("radio").disabled = c.policy === "S1";
+    el("save-map").disabled = !run;
+    el("source").textContent = run ? c.date.slice(0,10)+" · "+c.policy+
+      (c.policy === "S1" ? "" : " · "+c.radio+" GHz") : replayError || tr("readingReplay");
+    updateActions();
+    if (!run) { draw(); return; }
+    replayDay = run.date;
     for (const boat of ["a","b"]) {
-      const list = el("boat-" + boat).querySelector("dl");
-      list.replaceChildren(...["gridPosition","travelled","sampleSpeed"].flatMap(key => {
-        const label = document.createElement("dt"); label.textContent = tr(key);
-        return [label, document.createElement("dd")];
+      const list = el("boat-"+boat).querySelector("dl");
+      list.replaceChildren(...["gridPosition","travelled","sampleSpeed"].map(key => {
+        const metric=document.createElement("div"), label=document.createElement("dt");
+        label.textContent=tr(key);metric.append(label, document.createElement("dd"));return metric;
       }));
     }
     renderOutages();
     el("full-time").textContent = run.first_full_area_s == null ? tr("partial") : clock(run.first_full_area_s);
-    updateActions();
-    el("time").max = run.frames.length - 1;
-    if (reset || waiting) { stop(); el("time").value = 0; }
-    drawHistory();
-    el("method").textContent = tr(run.policy);
-    playbackIcon(Boolean(timer));
-    draw();
+    el("time").max = run.frames.length-1;
+    drawHistory(); playbackIcon(Boolean(timer)); draw();
+  }
+  async function selectReplay(force=false) {
+    if (!payload) return;
+    const c=choice();
+    const completed=jobs.find(j=>j.action==="coastal" && j.status==="passed" &&
+      j.request.study===c.study && j.request.site===c.site && j.request.date===c.date &&
+      j.request.policy===c.policy && (c.policy==="S1" || j.request.radio===c.radio));
+    const key=[c.site,c.date,c.policy==="S1"?"independent":c.radio,c.policy,completed?.id,
+      Boolean(engineReady && campaignInputs?.archive)].join("|");
+    if (key===selectedKey && !force) { show(); return; }
+    selectedKey=key;
+    const version=++selectionVersion;
+    stop(); run=null; replayError=""; el("time").value=0;
+    Object.assign(camera,{zoom:1,x:0,y:0}); pointers.clear(); show();
+    try {
+      let next;
+      if (completed) next=await api("/api/download?dataset="+encodeURIComponent(completed.id)+"&name=coastal-replay.json");
+      else if (sameScenario(payload.example,c)) next=payload.example;
+      else if (engineReady && campaignInputs?.archive) {
+        const params=new URLSearchParams({dataset:c.study,site:c.site,date:c.date,radio:c.radio,policy:c.policy});
+        next=await api("/api/trace?"+params);
+      } else throw Error(tr(engineOnline && !campaignInputs ? "update75" : "archiveNeeded"));
+      if(version!==selectionVersion) return;
+      if(!sameScenario(next,c)) throw Error(tr("noDateCase"));
+      sampledDistance={};
+      for (const offset of [1,3]) {
+        let total=0;
+        sampledDistance[offset]=next.frames.map((f,i,frames)=>{
+          if(i) total+=Math.hypot(f[offset]-frames[i-1][offset],f[offset+1]-frames[i-1][offset+1]);
+          return total;
+        });
+      }
+      run=next; activeReplay=completed?.id || "";
+    } catch (error) {
+      if(version!==selectionVersion) return;
+      replayError=error.message; activeReplay="";
+    }
+    show();
   }
   async function open() {
-    if (document.body.dataset.view === "coastal-results") drawExhibits();
     if (!payload) {
-      el("status").textContent = tr("loading");
+      el("status").textContent=tr("loading");
       try {
-        loading ??= fetch("./coastal-pilot.json").then((response) => {
-          if (!response.ok) throw Error(response.status);
-          return response.json();
-        });
-        payload = await loading;
-      } catch {
-        loading = null; el("status").textContent = tr("fail"); return;
-      }
+        bundledReports ??= reviewFile("primary.json").catch(error=>{bundledReports=null; throw error;});
+        const data=(await bundledReports).campaigns["coastal-all75"].preview;
+        if(!payload) {
+          payload=data;
+          el("date").replaceChildren(...data.calendar.map(d=>new Option(d.slice(0,10),d)));
+        }
+      } catch { el("status").textContent=tr("fail"); return; }
     }
-    el("status").textContent = "";
-    el("content").hidden = false;
-    show(!run);
-  }
-  function choice() {
-    const selected = {site: el("site").value, radio: el("radio").value, policy: el("policy").value};
-    if (el("date").value && el("date").value !== payload?.date) selected.date = el("date").value;
-    return selected;
+    el("status").textContent=""; el("content").hidden=false;
+    for(const opt of el("policy").options) opt.textContent=opt.value+" · "+tr("short"+opt.value);
+    await selectReplay();
   }
   function frameAt(t) {
     let lo = 0, hi = run.frames.length;
@@ -800,28 +855,23 @@ const CoastalView = (() => {
     return lo;
   }
   function seekMap(seconds) {
-    stop(); view("coastal"); el("time").value = frameAt(seconds); draw();
+    if (!run) return;
+    stop(); el("time").value=frameAt(seconds); draw();
   }
   function chartSeconds(event) {
-    const box = graph.getBoundingClientRect();
-    const x = (event.clientX-box.left)*chartWidth/box.width;
+    const box=event.currentTarget.getBoundingClientRect();
+    const x=(event.clientX-box.left)*chartWidth/box.width;
     return clamp((x-51)/(chartWidth-68)*chartEnd,0,run.restricted_s);
   }
-  graph.addEventListener("click", event => seekMap(chartSeconds(event)));
-  function inspectFrame(index) {
-    el("time").value = clamp(index,0,run.frames.length-1);
-    const frame = run.frames[Number(el("time").value)];
-    const x = chartX(frame[0]);
-    el("cursor").setAttribute("x1",x); el("cursor").setAttribute("x2",x);
-    el("chart-readout").textContent = clock(frame[0]) + " · " + (radioView() ? Math.round(separation(frame))+" m" : percent(frame[5],run.target_pixels));
+  for(const plot of [graph,el("radio-history")]) {
+    plot.addEventListener("click",event=>{ if(run) seekMap(chartSeconds(event)); });
+    plot.addEventListener("keydown",event=>{
+      if(!run || !["ArrowLeft","ArrowRight"].includes(event.key)) return;
+      event.preventDefault(); stop();
+      el("time").value=clamp(Number(el("time").value)+(event.key==="ArrowLeft"?-1:1),0,run.frames.length-1);
+      draw();
+    });
   }
-  graph.addEventListener("pointermove", event => inspectFrame(frameAt(chartSeconds(event))));
-  graph.addEventListener("keydown", event => {
-    if (event.key === "Enter") seekMap(run.frames[Number(el("time").value)][0]);
-    else if (event.key === "ArrowLeft" || event.key === "ArrowRight") inspectFrame(Number(el("time").value)+(event.key === "ArrowLeft" ? -1 : 1));
-    else return;
-    event.preventDefault();
-  });
   function renderOutages() {
     el("log-note").textContent = tr(run.policy === "S1" ? "noIndependentLink" : run.blackouts.length ? "logSeek" : "noOutages");
     el("outages").replaceChildren(...run.blackouts.map(([start,end]) => {
@@ -834,90 +884,57 @@ const CoastalView = (() => {
       return row;
     }));
   }
-  async function loadDates() {
-    const id = el("batch").value;
-    caseList = []; el("open-case").disabled = true;
-    el("case-status").textContent = "";
-    if (!id) return;
-    try {
-      const manifest = await api("/api/download?dataset="+encodeURIComponent(id)+"&name=campaign%2Fcampaign.json");
-      if (id !== el("batch").value) return;
-      caseList = manifest.cases;
-
-      el("open-case").disabled = !caseList.length;
-    } catch (error) { if (id === el("batch").value) el("case-status").textContent = error.message; }
+  function progressBar(id, job, batch) {
+    const bar=el(id), output=el(batch ? "campaign-status" : "job-status");
+    bar.hidden=!job;
+    if(!job) return;
+    const done=job.done || 0, total=job.total || 1;
+    bar.max=total; bar.value=job.status==="passed" ? total : done;
+    const status=I18N.t("job.status."+job.status);
+    output.textContent=status+(batch ? " · "+tr("campaignProgress",{done,total}) :
+      (job.status==="running" && total>1 ? " · "+tr("simulationClock",{done:clock(done),total:clock(total)}) : ""));
+    if(job.status==="failed") output.textContent+=" · "+job.message;
   }
-  el("batch").addEventListener("change", loadDates);
-  el("batch-picker").addEventListener("toggle", () => {
-    if (el("batch-picker").open && !caseList.length) loadDates();
-  });
-  el("open-case").addEventListener("click", async () => {
-    const id = el("batch").value, date = el("date").value;
-    const {site,policy,radio} = choice();
-    const idx = caseList.findIndex(([s,d,r,p])=>s===site && d===date && p===policy && r===(p==="S1"?"independent":radio));
-    if (idx < 0) { el("case-status").textContent = tr("noDateCase"); return; }
-    const version = ++selectionVersion;
-    el("open-case").disabled = true; el("case-status").textContent = tr("readingReplay");
-    try {
-      const result = await api("/api/trace?dataset="+encodeURIComponent(id)+"&case="+idx);
-      if (version === selectionVersion && el("batch").value === id && el("date").value === date) {
-        customReplay = {...result,campaignId:id}; show(true);
-      }
-      el("case-status").textContent = "";
-    } catch (error) { el("case-status").textContent = error.message; }
-    finally { el("open-case").disabled = !caseList.length; }
-  });
   function updateActions() {
-    const scenario = choice();
-    lastJob = jobs.find(j => j.action === "coastal" && j.request.site === scenario.site
-      && (j.request.date || payload?.date) === (scenario.date || payload?.date) && j.request.policy === scenario.policy && (scenario.policy === "S1" || j.request.radio === scenario.radio));
-    const busy = lastJob && ["running", "queued", "packaging"].includes(lastJob.status);
-    const unsupportedDay = Boolean(scenario.date && !acceptsDates);
-    el("run").disabled = !engineReady || submitting || Boolean(busy) || unsupportedDay;
-    el("open-job").hidden = !engineReady || lastJob?.status !== "passed";
-    el("open-job").disabled = fetching;
-    el("job-status").textContent = fault || (engineReady && unsupportedDay ? tr("datedEngine") : "") || (!engineReady ? tr(engineOnline ? (["localhost", "127.0.0.1"].includes(location.hostname) ? "localUpdateEngine" : "updateEngine") : "needsEngine") : lastJob
-      ? I18N.t("job.status." + lastJob.status) + " · " + lastJob.id : "");
-    const batch = jobs.find(j => j.action === "coastal-campaign");
-    const complete = jobs.filter(j => j.action === "coastal-campaign" && j.status === "passed");
-    const select = el("batch");
+    const c=choice(), busy=j=>j && ["queued","running","packaging"].includes(j.status);
+    const single=jobs.find(j=>j.action==="coastal" && j.request.study===c.study && j.request.site===c.site &&
+      j.request.date===c.date && j.request.policy===c.policy && (c.policy==="S1" || j.request.radio===c.radio));
+    const batch=jobs.find(j=>j.action==="coastal-campaign" && j.request.study===c.study);
+    const supported=engineReady && campaignInputs?.dates===75 && campaignInputs.missions===1650;
+    el("run").disabled=!supported || !campaignInputs.calendar.includes(c.date) || submitting || Boolean(busy(single));
+    el("campaign").disabled=!supported || campaignInputs.fields!==75 || submitting || Boolean(busy(batch));
+    el("job-status").textContent=supported ? "" : tr(engineOnline ? (campaignInputs === undefined ? "loading" : "update75") : "needsEngine");
+    el("campaign-status").textContent=supported && campaignInputs.fields!==75 ? tr("campaignFields",campaignInputs) : "";
+    progressBar("single-progress",single,false); progressBar("batch-progress",batch,true);
+    if(fault) el("job-status").textContent=fault;
+    if(campaignFault) el("campaign-status").textContent=campaignFault;
+    const complete=jobs.filter(j=>j.action==="coastal-campaign" && j.status==="passed");
     const reports = el("report-source");
-    const availableReports = Array.from(new Set([...complete.map(j=>j.id),archivedCampaign]));
+    const availableReports = complete.map(j=>j.id);
+    document.getElementById("job-report-link").hidden = !availableReports.length;
     if (Array.from(reports.options,o=>o.value).join(",") !== availableReports.join(",")) {
       const previous = reports.value;
       reports.replaceChildren(...availableReports.map(id=>new Option(id,id)));
       reports.value = availableReports.includes(previous) ? previous : availableReports[0];
-      if (reports.value !== previous) loadReport();
+      if (reports.value !== previous && document.body.dataset.view === "campaign-report") loadReport(reports.value);
     }
-    el("batch-picker").hidden = !engineReady || !complete.length;
-    if (Array.from(select.options,o=>o.value).join(",") !== complete.map(j=>j.id).join(",")) {
-      const previous = select.value;
-      select.replaceChildren(...complete.map(j=>new Option(j.id,j.id)));
-      if (complete.some(j=>j.id===previous)) select.value = previous;
-      if (previous !== select.value) {
-        caseList = [];
-        if (el("batch-picker").open) loadDates();
-      }
-    }
-    const active = batch && ["queued", "running", "packaging"].includes(batch.status);
-    el("campaign").disabled = !engineReady || !campaignInputs || campaignInputs.fields !== campaignInputs.dates || submitting || Boolean(active);
-    const notes = [];
-    if (engineReady && !campaignInputs) notes.push(tr("campaignUpdate"));
-    if (engineReady && campaignInputs && campaignInputs.fields !== campaignInputs.dates)
-      notes.push(tr("campaignFields", campaignInputs));
-    if (batch) notes.push(I18N.t("job.status." + batch.status) + " · " + tr("campaignProgress", batch));
-    if (batch?.status === "failed") notes.push(batch.message);
-    el("campaign-status").textContent = campaignFault || notes.join(" ");
   }
-  function setEngine(online, supported, inputs, supportsDates) {
-    acceptsDates = supportsDates;
-    campaignInputs = inputs;
-    engineOnline = online;
-    engineReady = online && supported;
-    if (!engineReady) jobs = [];
+  function setEngine(online,supported,inputs) {
+    const changed=engineReady!==(online && supported) || Boolean(campaignInputs?.archive)!==Boolean(inputs?.archive);
+    engineReady=online && supported; engineOnline=online; campaignInputs=inputs;
+    if(!engineReady) jobs=[];
     updateActions();
+    if(changed && payload && document.body.dataset.view==="coastal") selectReplay();
   }
-  function updateJobs(records) { jobs = records; updateActions(); }
+  function updateJobs(records) {
+    jobs=records; updateActions();
+    if(payload && document.body.dataset.view==="coastal") {
+      const c=choice();
+      const completed=records.find(j=>j.action==="coastal" && j.status==="passed" && j.request.study===c.study &&
+        j.request.date===c.date && j.request.site===c.site && j.request.policy===c.policy && (c.policy==="S1" || j.request.radio===c.radio));
+      if(completed && completed.id!==activeReplay && !selectedKey.includes(completed.id)) selectReplay();
+    }
+  }
   async function launch(button, action, request) {
     if (el(button).disabled) return;
     submitting = true; fault = ""; campaignFault = ""; updateActions();
@@ -932,23 +949,11 @@ const CoastalView = (() => {
     finally { submitting = false; updateActions(); }
   }
   el("run").addEventListener("click", () => launch("run", "coastal", choice()));
-  el("campaign").addEventListener("click", () => launch("campaign", "coastal-campaign", {}));
-  el("open-job").addEventListener("click", async () => {
-    if (!lastJob || fetching) return;
-    const id = lastJob.id, version = ++selectionVersion;
-    fetching = true; fault = ""; updateActions();
-    try {
-      const result = await api("/api/download?dataset=" + encodeURIComponent(id) + "&name=coastal-replay.json");
-      if (lastJob?.id === id && selectionVersion === version) { customReplay = result; show(true); }
-    } catch (e) { fault = tr("loadError") + " " + e.message; }
-    finally { fetching = false; updateActions(); }
+  el("campaign").addEventListener("click", () => launch("campaign", "coastal-campaign", {study:"coastal-all75"}));
+  for (const id of ["site","policy","radio","date"]) el(id).addEventListener("change",()=>{
+    fault=""; selectReplay(true);
   });
-  for (const id of ["site", "policy", "radio","date"]) el(id).addEventListener("change", () => {
-    selectionVersion++; customReplay = null; fault = ""; show(true);
-  });
-  el("weather-time").addEventListener("input", draw);
   el("time").addEventListener("input", () => { stop(); draw(); });
-  el("back-pilot").addEventListener("click", () => { selectionVersion++; customReplay = null; el("date").value = payload.date; show(true); });
   el("rewind").addEventListener("click", () => { stop(); el("time").value = 0; draw(); });
   el("save-map").addEventListener("click", () => canvas.toBlob(blob => {
     if (blob) downloadBlob(blob,"image/png",fileName("map"));
@@ -967,5 +972,375 @@ const CoastalView = (() => {
       if (+el("time").value === run.frames.length - 1) stop();
     }, 100);
   });
-  return {open, stop, updateJobs, setEngine};
+  return {open, openReport, isReport, stop, updateJobs, setEngine};
+})();
+
+const CoastalAllDays = (() => {
+  const panel = () => document.getElementById("coastal-all75");
+  const tx = (en,it) => I18N.lang === "it" ? it : en;
+  const avg = a => a.length ? a.reduce((sum,v)=>sum+v,0)/a.length : null;
+  const num = (x, digits=1) => Number.isFinite(x)
+    ? x.toLocaleString(I18N.lang,{maximumFractionDigits:digits}) : "—";
+  const ratio = (a,b) => b ? a+"/"+b+" ("+num(100*a/b)+"%)" : "—";
+  const range = ([a,b],digits=0) => num(a,digits) === num(b,digits) ? num(a,digits) : num(a,digits)+" – "+num(b,digits);
+  const KNOT = 1852/3600;
+  const cruise = 4*KNOT;
+  const mechanical = (100*cruise+150*cruise**2)*cruise;
+  const loads = {low:[.80,0,5], central:[.65,250,4], high:[.50,500,3]};
+  let topic="overview", motor="central", board="3", day="", lastReport, lastKey;
+  function energy(row, access, motorProfile=motor, computer=board) {
+    const [eff,idleW,knots]=loads[motorProfile];
+    const watts=mechanical/eff, stop=row.full ?? row.end;
+    const elec=7+54+Number(computer);
+    const surveyWh=(boats,wait)=>(boats*stop*(watts+elec)-(watts-idleW)*wait)/3600;
+    const [least,most]=row.idleRange;
+    const wh=[surveyWh(2,most),surveyWh(2,least)];
+    const boatWh=row.free.map((free,i)=>[surveyWh(1,Math.min(free,most)),surveyWh(1,Math.max(0,least-row.free[1-i]))]);
+    const metres=row.insideM.map((d,i)=>d===null ? null : d+access.approach_to_start_m[i]);
+    const returnWh=metres.map(d=>d===null ? null : d/(knots*KNOT)*(watts+7+Number(computer))/3600);
+    return {wh,boatWh,metres,returnWh};
+  }
+  function interval(values) {
+    if (values.length<2) return [null,null];
+    // Percentile bootstrap, 2,000 resamples of paired dates, fixed seed.
+    let seed=751650;
+    const means=[];
+    for (let b=0;b<2000;b++) {
+      let sum=0;
+      for (let j=0;j<values.length;j++) {
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        sum+=values[Math.floor(seed/4294967296*values.length)];
+      }
+      means.push(sum/values.length);
+    }
+    means.sort((a,b)=>a-b);
+    const quantile=q=>{
+      const i=q*(means.length-1),k=Math.floor(i);
+      return means[k]+(i-k)*(means[k+1]-means[k]);
+    };
+    return [quantile(.025),quantile(.975)];
+  }
+  const once = (parent,tag,content,cls) => {
+    const e=document.createElement(tag);
+    if (content!==undefined) e.textContent=content;
+    if (cls) e.className=cls;
+    parent.append(e);
+    return e;
+  };
+  function render(report,groups,site,radio,plot) {
+    const dates=groups[0].map(r=>r.date).sort();
+    if (!dates.includes(day)) day=dates[0];
+    const key=[site,radio,I18N.lang,topic,day,motor,board].join("/");
+    if (lastReport===report && lastKey===key) return;
+    const root=panel();
+    root.replaceChildren();
+    const update=()=>render(report,groups,site,radio,plot);
+    const nav=once(root,"div",undefined,"campaign-nav");
+    const topics={overview:tx("Overview","Panoramica"),rq1:"RQ1 · "+tx("Short queue","Coda corta"),
+      rq2:"RQ2 · "+tx("Long queue","Coda lunga"),rq3:"RQ3 · "+tx("Warnings","Avvisi"),
+      energy:tx("Energy and return","Energia e rientro"),missions:tx("Daily missions","Missioni per data")};
+    for (const [id,label] of Object.entries(topics)) {
+      const button=once(nav,"button",label,"button secondary small");
+      button.type="button";
+      button.setAttribute("aria-pressed",String(topic===id));
+      button.onclick=()=>{topic=id;update();root.querySelector('[aria-pressed="true"]').focus();};
+    }
+    const card=once(root,"article",undefined,"card campaign-card");
+    const place=site==="rainsford" ? "Rainsford Island" : "The Narrows";
+    const context=place+" · "+radio+" GHz";
+    const titles={
+      overview:tx("When did the two boats finish the survey?","Quando hanno finito il rilievo le due barche?"),
+      rq1:tx("Advance orders versus a short queue","Ordini anticipati e coda corta"),
+      rq2:tx("Advance orders versus a long queue","Ordini anticipati e coda lunga"),
+      rq3:tx("Which outages did each predictor anticipate?","Quali disconnessioni ha anticipato ciascun predittore?"),
+      energy:tx("Survey energy and extra energy to return","Energia del rilievo ed energia aggiuntiva per il rientro"),
+      missions:tx("What happened on each date?","Che cosa è successo in ciascuna giornata?")};
+    once(card,"p",context+" · "+dates.length+" "+tx("dates","giornate"),"card-kicker");
+    once(card,"h2",titles[topic]);
+    const note=(en,it)=>once(card,"p",tx(en,it),"campaign-note");
+    const controls=once(card,"div",undefined,"campaign-controls");
+    function select(label, options, value, change) {
+      const wrap=once(controls,"label",undefined,"field");
+      once(wrap,"span",label);
+      const input=once(wrap,"select");
+      for (const [val,text] of options) input.add(new Option(text,val));
+      input.value=value;
+      input.onchange=()=>{change(input.value);update();Array.from(root.querySelectorAll(".campaign-controls select"))[Array.from(controls.querySelectorAll("select")).indexOf(input)]?.focus();};
+    }
+    if (topic==="missions") select(tx("Survey date (UTC)","Data del rilievo (UTC)"),dates.map(d=>[d,d.slice(0,16).replace("T"," ")]),day,v=>{day=v;});
+    if (["rq1","rq2","missions","energy"].includes(topic)) {
+      select(tx("Motor load","Carico motori"),[["low",tx("Low","Basso")],["central",tx("Central","Centrale")],["high",tx("High","Alto")]],motor,v=>{motor=v;});
+      select(tx("Computer per boat","Computer per barca"),[["3","Raspberry Pi 4 · 3 W"],["5","Jetson Nano · 5 W"],["10","Jetson Nano · 10 W"]],board,v=>{board=v;});
+    }
+    const filename=(name)=>["all75",site,radio,topic,name,motor,board,I18N.lang].join("-");
+    function table(title,heads,rows,slug) {
+      const head=once(card,"div",undefined,"campaign-table-head");
+      once(head,"h3",title);
+      const save=once(head,"button","CSV","button secondary small");
+      save.type="button"; save.setAttribute("aria-label",title+" (CSV)");
+      save.onclick=()=>downloadBlob("\uFEFF"+[heads,...rows].map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\r\n")+"\r\n","text/csv;charset=utf-8",filename(slug)+".csv");
+      const wrap=once(card,"div",undefined,"coastal-table");
+      const grid=once(wrap,"table");
+      grid.setAttribute("aria-label",title+" · "+context);
+      const header=grid.createTHead().insertRow();
+      for (const h of heads) once(header,"th",h).scope="col";
+      const body=grid.createTBody();
+      for (const row of rows) {
+        const tr=body.insertRow();
+        row.forEach((v,i)=>{const c=once(tr,i?"td":"th",v);if(!i)c.scope="row";});
+      }
+    }
+    function chart(title,slug,draw) {
+      const fig=once(card,"figure",undefined,"campaign-figure");
+      const head=once(fig,"div",undefined,"campaign-table-head");
+      once(head,"figcaption",title+" · "+context);
+      const button=once(head,"button","PNG","button secondary small chart-export");
+      const box=once(fig,"div",undefined,"chart");
+      box.id="all75-figure-"+slug;
+      button.dataset.chart=box.id;button.type="button";button.setAttribute("aria-label",title+" (PNG)");
+      draw(box.id);
+      box.querySelector("svg").dataset.filename=filename(slug)+".png";
+    }
+    const strategy=tx("Strategy","Strategia"), cover=tx("Coverage (%)","Copertura (%)");
+    const e=r=>energy(r,report.access[site]);
+    const meanRange=rs=>[avg(rs.map(x=>x[0])),avg(rs.map(x=>x[1]))];
+    if (topic==="overview") {
+      note("A date counts as completed when the two sonars together have observed every target pixel. All 75 dates stay in the denominator through minute 450.",
+        "Una giornata conta come completata quando i due sonar hanno osservato insieme tutti i pixel bersaglio. Tutte le 75 date restano nel denominatore fino al minuto 450.");
+      chart(tx("Surveys completed over time","Rilievi completati nel tempo"),"timeline",id=>{
+        const lines=groups.map(g=>{
+          const events=g.filter(r=>r.full!==null).map(r=>r.full/60).sort((a,b)=>a-b);
+          return {name:g[0].policy,points:[[0,0],...events.map((t,i)=>[t,100*(i+1)/g.length]),[450,100*events.length/g.length]]};
+        });
+        plot(id,titles.overview+" · "+context,450,100,tx("Elapsed minutes","Minuti trascorsi"),tx("Completed dates (%)","Giornate completate (%)"),lines,"step");
+      });
+      const marks=[300,360,420,450];
+      table(tx("Completed by each time","Completamenti entro ciascuna soglia"),[strategy,...marks.map(t=>t+" min")],groups.map(g=>[g[0].policy,...marks.map(t=>ratio(g.filter(r=>r.full!==null && r.full<=t*60).length,g.length))]),"checkpoints");
+      table(tx("Observed outcomes","Esiti osservati"),[strategy,tx("Complete / dates","Complete / date"),tx("Mean time if complete (min)","Tempo medio se completa (min)"),tx("Incomplete","Incomplete"),tx("Mean coverage if incomplete (%)","Copertura media se incompleta (%)"),tx("Repeats / target pixel¹","Ripetizioni / pixel bersaglio¹")],groups.map(g=>{
+        const ok=g.filter(r=>r.full!==null),partial=g.filter(r=>r.full===null);
+        return [g[0].policy,ratio(ok.length,g.length),num(avg(ok.map(r=>r.full/60))),partial.length,num(avg(partial.map(r=>r.coverage)),2),num(avg(g.map(r=>r.repeats)),3)];
+      }),"outcomes");
+      note("¹ Repeated sonar observations through the end of the recorded mission, averaged over all dates.","¹ Osservazioni sonar ripetute fino al termine della missione registrata, mediate su tutte le date.");
+    }
+    if (topic==="rq1" || topic==="rq2") {
+      const ref=topic==="rq1"?"S2":"S3";
+      const baseline=new Map(groups.find(g=>g[0].policy===ref).map(r=>[r.date,r]));
+      const paired=["S4-T","S4-P"].map(p=>{
+        const pairs=groups.find(g=>g[0].policy===p).map(a=>[a,baseline.get(a.date)]);
+        const both=pairs.filter(([a,b])=>a.full!==null && b.full!==null);
+        const delta=both.map(([a,b])=>(a.full-b.full)/60);
+        return {p,pairs,both,delta,ci:interval(delta)};
+      });
+      note("Each row compares the predictor with "+ref+" on the same dates. Positive differences mean more time, energy or repeated observations for the predictor.",
+        "Ogni riga confronta il predittore con "+ref+" sulle stesse date. Differenze positive indicano più minuti, Wh o osservazioni ripetute per il predittore.");
+      table(tx("Who completed on the same date?","Chi ha completato il rilievo nella stessa data?"),[tx("Pair","Coppia"),tx("Both","Entrambe"),tx("Predictor only","Solo predittore"),tx("Only ","Solo ")+ref,tx("Neither","Nessuna"),tx("Dates","Date")],paired.map(({p,pairs,both})=>[p+" / "+ref,both.length,pairs.filter(([a,b])=>a.full!==null&&b.full===null).length,pairs.filter(([a,b])=>a.full===null&&b.full!==null).length,pairs.filter(([a,b])=>a.full===null&&b.full===null).length,pairs.length]),"paired-outcomes");
+      table(tx("Time and energy for the same completed area","Tempo ed energia per la stessa area completata"),[tx("Difference","Differenza"),tx("Common dates","Date comuni"),"Δ min",tx("95% CI (min)","IC 95% (min)"),"Δ Wh",tx("Δ repeats / pixel¹","Δ ripetizioni / pixel¹")],paired.map(({p,pairs,both,delta,ci})=>[p+" − "+ref,both.length,num(avg(delta),2),ci[0]===null?"—":ci.map(x=>num(x,2)).join(" … "),num(avg(both.map(([a,b])=>e(a).wh[0]-e(b).wh[0]))),num(avg(pairs.map(([a,b])=>a.repeats-b.repeats)),3)]),"paired-differences");
+      note("Time and fleet energy use dates where both completed. The 95% interval resamples these paired dates 2,000 times. ¹ Repeat differences use all 75 dates through the recorded end.",
+        "Tempo ed energia della flotta usano le date completate da entrambe. L’intervallo al 95% ricampiona 2.000 volte queste date appaiate. ¹ Le ripetizioni usano tutte le 75 date fino al termine registrato.");
+      const intervals=paired.filter(r=>r.ci[0]!==null);
+      if(intervals.length) chart(tx("Mean paired time difference and 95% interval","Differenza media di tempo appaiata e intervallo al 95%"),"time-ci",id=>contrastChart(id,intervals.map(r=>({comparison:r.p+" minus "+ref,mean_difference_s:avg(r.delta),ci_low_s:r.ci[0],ci_high_s:r.ci[1]})),titles[topic]+" · "+context,undefined,{label:"Δ min",unit:"min",left:tx("Predictor faster","Predittore più rapido"),right:tx("Predictor slower","Predittore più lento")}));
+      if(topic==="rq2") {
+        table(tx("Communication, storage and computation","Comunicazione, memoria e calcolo"),[strategy,tx("Order payload (kB)","Dati ordini (kB)"),"MAC (kB)",tx("Peak queue IDs (B / boat)","Picco ID in coda (B / barca)"),tx("Host CPU (s / mission)","CPU host (s / missione)"),tx("Predictor (µs / call)","Predittore (µs / chiamata)")],groups.filter(g=>["S3","S4-T","S4-P"].includes(g[0].policy)).map(g=>[g[0].policy,num(avg(g.map(r=>r.orders)),2),num(avg(g.map(r=>r.mac))),Math.max(...g.map(r=>r.peakBytes)),num(avg(g.map(r=>r.cpu)),2),num(report.benchmarks[site][g[0].policy],2)]),"resources");
+        note("Traffic and mission CPU are means over 75 full recordings. Queue storage is the largest waiting queue on one boat, at 4 B per ID. Per-call CPU comes from the separate host benchmark.",
+          "Traffico e CPU di missione sono medie su 75 registrazioni integrali. La memoria è il picco della coda in attesa su una barca, con 4 B per ID. I µs per chiamata provengono dal benchmark separato sull’host.");
+      }
+      const extremes=paired.flatMap(({p,both})=>{
+        if(!both.length)return [];
+        const sorted=[...both].sort(([a,b],[c,d])=>(a.full-b.full)-(c.full-d.full));
+        return [...new Set([sorted[0],sorted.at(-1)])].map(([a,b])=>[p+" − "+ref,a.date.slice(0,10),num((a.full-b.full)/60,2),num(a.travel-b.travel,2),num((a.no_pass_offline-b.no_pass_offline)/60,2)]);
+      });
+      table(tx("Smallest and largest paired time differences","Differenze di tempo minime e massime"),[tx("Difference","Differenza"),"UTC","Δ min","Δ km",tx("Δ offline without pass (boat-min)","Δ offline senza passata (barca-min)")],extremes,"extremes");
+    }
+    if (topic==="rq3") {
+      const probes=report.references.filter(r=>r.site===site && r.profile===radio);
+      const totals=["motion","persistence"].map(k=>{
+        const scores=probes.map(r=>r.scores[k]),sum=key=>scores.reduce((a,v)=>a+v[key],0);
+        const hits=sum("hits"),miss=sum("misses"),falseAlerts=sum("false_alarms");
+        return {name:k==="motion"?"S4-T":"S4-P",hits,events:hits+miss,falseAlerts,alerts:hits+falseAlerts,lead:avg(scores.flatMap(v=>v.lead_s))};
+      });
+      note("Both predictors saw the same fixed routes and radio observations on 75 dates. Lead time averages detected outages only. A dash indicates a zero denominator.",
+        "Entrambi i predittori hanno visto le stesse rotte fisse e osservazioni radio su 75 date. Il preavviso medio usa solo le disconnessioni anticipate. Il trattino indica un denominatore nullo.");
+      table(tx("Warnings on common routes","Avvisi sulle rotte comuni"),[strategy,tx("Detected / outages","Anticipate / disconnessioni"),tx("False / warnings issued","Falsi / avvisi emessi"),tx("Mean lead (s)","Preavviso medio (s)")],totals.map(v=>[v.name,ratio(v.hits,v.events),v.alerts?ratio(v.falseAlerts,v.alerts):"0/0 (—)",num(v.lead,2)]),"reference");
+      const observed=totals.filter(v=>v.events);
+      if(observed.length) chart(tx("Outages anticipated","Disconnessioni anticipate"),"recall",id=>barChart(id,observed.map(v=>({name:v.name,value:100*v.hits/v.events,label:ratio(v.hits,v.events)})),{title:titles.rq3+" · "+context,unit:"%",max:100,ticks:[0,25,50,75,100]}));
+    }
+    if (topic==="energy") {
+      const load=loads[motor],watts=mechanical/load[0];
+      note("Per boat: "+num(watts,0)+" W moving, "+load[1]+" W waiting, sonar 54 W during survey, radio ≤7 W and computer "+board+" W throughout. The survey stops at first full coverage or the recorded end.",
+        "Per barca: "+num(watts,0)+" W in movimento, "+load[1]+" W in attesa, sonar 54 W durante il rilievo, radio ≤7 W e computer "+board+" W sempre accesi. Il rilievo termina alla prima copertura integrale o alla fine della registrazione.");
+      table(tx("Survey energy · mean per mission","Energia del rilievo · media per missione"),[strategy,cover,tx("Distinct ha","ha distinti"),"Wh / "+tx("fleet","flotta"),"Wh / ha","Wh A","Wh B"],groups.map(g=>{
+        const vals=g.map(e);
+        return [g[0].policy,num(avg(g.map(r=>r.coverage)),2),num(avg(g.map(r=>r.areaHa)),2),range(meanRange(vals.map(v=>v.wh))),range(meanRange(g.filter(r=>r.areaHa>0).map(r=>e(r).wh.map(x=>x/r.areaHa))),1),range(meanRange(vals.map(v=>v.boatWh[0]))),range(meanRange(vals.map(v=>v.boatWh[1])))];
+      }),"survey-energy");
+      note("Each row averages 75 missions. Wh/ha is computed per mission using distinct mapped area. Ranges bound how S5 split its waiting time between boats and phases.",
+        "Ogni riga riassume 75 missioni. I Wh/ha si calcolano per missione sugli ettari distinti rilevati. Gli intervalli delimitano come S5 può aver distribuito l’attesa fra barche e fasi.");
+      table(tx("Estimated survey energy by component · fleet Wh","Energia stimata per componente · Wh della flotta"),[strategy,tx("Propulsion","Propulsione"),"Sonar",tx("Radio ceiling","Tetto radio"),"Computer"],groups.map(g=>{
+        const hours=2*avg(g.map(r=>r.full??r.end))/3600, total=meanRange(g.map(r=>e(r).wh));
+        return [g[0].policy,range(total.map(w=>w-hours*(54+7+Number(board)))),num(hours*54),num(hours*7),num(hours*Number(board))];
+      }),"components");
+      const intensities=groups.map(g=>{
+        const values=g.filter(r=>r.areaHa>0).map(r=>e(r).wh.map(n=>n/r.areaHa));
+        const [lo,hi]=meanRange(values);
+        return {name:g[0].policy,value:lo,lo,hi,label:range([lo,hi],1)};
+      });
+      chart(tx("Energy per distinct hectare surveyed","Energia per ettaro distinto rilevato"),"wh-ha",id=>barChart(id,intensities,{title:titles.energy+" · "+context,unit:"Wh/ha",digits:1}));
+      const partial=groups.map(g=>g.filter(r=>r.full===null)).filter(g=>g.length);
+      if(partial.length) table(tx("Incomplete missions only · mean at recorded end","Sole missioni incomplete · media al termine registrato"),[strategy,tx("Dates","Date"),cover,tx("Distinct ha","ha distinti"),"Wh / "+tx("fleet","flotta"),"Wh / ha"],partial.map(g=>[g[0].policy,g.length,num(avg(g.map(r=>r.coverage)),2),num(avg(g.map(r=>r.areaHa)),2),range(meanRange(g.map(r=>e(r).wh))),range(meanRange(g.filter(r=>r.areaHa>0).map(r=>e(r).wh.map(n=>n/r.areaHa))),1)]),"incomplete-energy");
+      const port=site==="rainsford"?"Houghs Neck":"Georges Island";
+      table(tx("Additional return to ","Rientro aggiuntivo a ")+port,[strategy,"km A","Wh A","km B","Wh B","Wh / "+tx("fleet","flotta")],groups.map(g=>{
+        const vals=g.map(e);
+        return [g[0].policy,...[0,1].flatMap(i=>[num(avg(vals.map(v=>v.metres[i]/1000)),2),num(avg(vals.map(v=>v.returnWh[i])))]),num(avg(vals.map(v=>v.returnWh[0]+v.returnWh[1])))];
+      }),"return");
+      note("Modelled water route from each survey endpoint via its entrance to the harbour access. Return speed "+load[2]+" kn, sonar off. These Wh are extra; outward travel and ideal completion are excluded.",
+        "Percorso navigabile modellato da ogni posizione finale, attraverso l’ingresso del rilievo, fino all’accesso al porto. Rientro a "+load[2]+" nodi con sonar spento. Questi Wh sono aggiuntivi. Avvicinamento e recupero ideale sono esclusi.");
+      const links=once(card,"p",undefined,"campaign-sources");
+      for(const [label,url] of [["WAM-V 16","https://oceanpowertechnologies.com/products/unmanned-surface-vehicles/wam-v-16/"],["R2Sonic · Tbl. 12","https://www.ilinks.us/documents/R2Sonic%202024%20Operation%20Manual%20v4.1%20r001-20120329.pdf#page=121"],["BulletAC-IP67","https://techspecs.ui.com/uisp/wireless/bulletac-ip67"],["Raspberry Pi","https://www.raspberrypi.com/documentation/computers/raspberry-pi.html"],["Jetson Nano","https://forums.developer.nvidia.com/t/how-to-set-jetson-nano-cpu-frequency/164062"]]){
+        const a=once(links,"a",label);a.href=url;
+      }
+    }
+    if(topic==="missions"){
+      const rows=groups.map(g=>g.find(r=>r.date===day));
+      table(tx("Observed and projected survey times","Tempi osservati e proiezioni di completamento"),[strategy,tx("Outcome","Esito"),cover,tx("Observed (min)","Osservati (min)"),tx("Extra ideal (min)","Altri min ideali"),tx("Total to 100% (min)","Totale al 100% (min)")],rows.map(r=>{
+        const full=r.full!==null;
+        const outcome=full?tx("Complete","Completa"):r.passesDone?tx("Passes ended with gaps","Passate finite con lacune"):tx("Time limit","Limite di tempo");
+        return [r.policy,outcome,num(r.coverage,3),num((r.full??r.end)/60,2),full?"—":num(r.extraS===null?null:r.extraS/60,2),full?num(r.full/60,2)+" · "+tx("observed","osservato"):r.extraS===null?"—":num((r.end+r.extraS)/60,2)+" · "+tx("estimated","stimato")];
+      }),day.slice(0,10)+"-time");
+      note("Ideal recovery visits the centres of all remaining pixels on two parallel water routes at 4 kn, with calm water, radio contact and instantaneous turns. Elapsed time uses the longer route. These estimates are excluded from the observed curves and paired times.",
+        "Il recupero ideale visita i centri di tutti i pixel residui su due percorsi navigabili paralleli a 4 nodi, con mare calmo, contatto radio e svolte istantanee. Vale la durata del percorso più lungo. Le stime sono escluse dalle curve osservate e dai tempi appaiati.");
+      table(tx("Work and energy on this date","Lavoro ed energia nella giornata"),[strategy,"km¹",tx("Offline without a pass¹ (boat-min)","Offline senza passata¹ (barca-min)"),tx("Distinct ha","ha distinti"),tx("Survey Wh","Wh rilievo"),"Wh / ha",tx("Return A (km / Wh)","Rientro A (km / Wh)"),tx("Return B (km / Wh)","Rientro B (km / Wh)")],rows.map(r=>{
+        const v=e(r);
+        return [r.policy,num(r.travel,2),num(r.no_pass_offline/60),num(r.areaHa,2),range(v.wh),r.areaHa?range(v.wh.map(n=>n/r.areaHa),1):"—",...[0,1].map(i=>num(v.metres[i]/1000,2)+" / "+num(v.returnWh[i],0))];
+      }),day.slice(0,10)+"-energy");
+      note("¹ Distance and offline time without an active pass use both boats over the full recording.","¹ Distanza e tempo offline senza passata attiva comprendono entrambe le barche fino al termine della registrazione.");
+    }
+    lastKey=key;lastReport=report;
+  }
+  return {render,energy};
+})();
+
+/* Primary research findings shared by the grid and the two coastal study pages. */
+const StudyFindings = (() => {
+  const tx = (en,it) => I18N.lang === "it" ? it : en;
+  const avg = values => values.length ? values.reduce((a,b)=>a+b,0)/values.length : null;
+  const number = (v, digits=1) => Number.isFinite(v) ? v.toLocaleString(I18N.lang,{maximumFractionDigits:digits}) : "—";
+  const delta = (v,digits) => v>0 ? "+"+number(v,digits) : number(v,digits);
+  const fraction = (n,total) => total ? number(100*n/total)+"% ("+n+"/"+total+")" : "— (0/0)";
+
+  function table(headers, rows, title, filename) {
+    const cells = row => row.map((v,i)=> i ? "<td>"+esc(v)+"</td>" : '<th scope="row">'+esc(v)+"</th>").join("");
+    const div = document.createElement("div");
+    div.className = "study-table";
+    div.innerHTML = '<div class="table-scroll"><table aria-label="'+esc(title)+'"><thead><tr>'+
+      headers.map(v=>'<th scope="col">'+esc(v)+'</th>').join("")+'</tr></thead><tbody>'+
+      rows.map(row=>"<tr>"+cells(row)+"</tr>").join("")+'</tbody></table></div>';
+    const link=document.createElement("button");
+    link.type="button";link.className="text-button study-download";link.textContent=tx("Download CSV","Scarica CSV");
+    link.setAttribute("aria-label",title+" (CSV)");
+    link.onclick=()=>downloadBlob("\uFEFF"+[headers,...rows].map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\r\n")+"\r\n","text/csv;charset=utf-8",filename+".csv");
+    div.append(link);
+    return div;
+  }
+
+  function cards(root,context) {
+    root.replaceChildren();
+    root.className="study-cards";
+    const tag=tx("Strategy","Strategia");
+    function card(kicker,title,note) {
+      const item=document.createElement("article");
+      item.className="card study-card";
+      item.innerHTML='<header><span class="card-kicker">'+esc(kicker)+'</span><h2>'+esc(title)+'</h2></header>';
+      if(note) {
+        const p=document.createElement("p");p.className="study-note";p.textContent=note;item.append(p);
+      }
+      root.append(item);
+      return item;
+    }
+    function completion(rows,limit) {
+      const title=tx("Which strategies finished the survey?","Quali strategie hanno finito il rilievo?");
+      const item=card(tx("Mission outcomes","Esiti delle missioni"),title,tx("Full coverage within ","Copertura integrale entro ")+limit+" min.");
+      const box=document.createElement("div");box.className="chart";box.id=root.id+"-success";
+      const labels={
+        "S1":tx("Fixed split","Divisione fissa"), "S2":tx("Short queue","Coda corta"),
+        "S3":tx("Long queue","Coda lunga"), "S4-P":tx("Persistence","Persistenza"),
+        "S4-T":tx("Trend","Trend"), "S5":tx("Rendezvous","Incontro")
+      };
+      const top=25,step=31,left=142,span=206;
+      let body=text(left,13,tx("Completed / attempted","Completate / previste"),"axis");
+      rows.forEach(({name,n,total},i)=>{
+        const y=top+i*step;
+        body+=text(4,y+12,name+"  "+labels[name],"lbl")+ '<rect x="'+left+'" y="'+y+'" width="'+span+'" height="14" rx="3" fill="#eef1f4"/>'+
+          '<rect x="'+left+'" y="'+y+'" width="'+(total?span*n/total:0)+'" height="14" rx="3" fill="'+(COLORS[name]||"#14759a")+'"/>'+
+          text(left+span+12,y+12,n+" / "+total,"lbl");
+      });
+      box.innerHTML=chartShell(title,body,top+step*rows.length,425);
+      box.querySelector("svg").dataset.filename=context+"-completions.png";
+      const save=document.createElement("button");save.type="button";save.className="text-button study-download chart-export";
+      save.dataset.chart=box.id;save.textContent=tx("Download PNG","Scarica PNG");save.setAttribute("aria-label",title+" (PNG)");
+      item.append(box,save);
+    }
+    function data(kicker,title,note,headers,rows,slug) {
+      card(kicker,title,note).append(table(headers,rows,title,context+"-"+slug));
+    }
+    return {completion,data,tag};
+  }
+
+  function coastal(report,groups,site,radio,source) {
+    const prefix=[source,site,radio,I18N.lang].join("-");
+    const {completion,data,tag}=cards(document.getElementById("campaign-findings"),prefix);
+    const byPolicy=new Map(groups.map(g=>[g[0].policy,g]));
+    const outcomes=groups.map(g=>({name:g[0].policy,n:g.filter(r=>r.full!=null).length,total:g.length}));
+    completion(outcomes,groups[0][0].limit/60);
+    const contrasts=[];
+    for(const baseline of ["S2","S3"]) {
+      const control=new Map(byPolicy.get(baseline).map(r=>[r.date,r]));
+      for(const name of ["S4-T","S4-P"]) {
+        const matched=byPolicy.get(name).map(r=>[r,control.get(r.date)]);
+        const both=matched.filter(([a,b])=>a.full!=null && b.full!=null);
+        contrasts.push([name+" − "+baseline,both.length,delta(avg(both.map(([a,b])=>(a.full-b.full)/60)),2),
+          delta(avg(matched.map(([a,b])=>a.repeats-b.repeats)),3)]);
+      }
+    }
+    data("RQ1 · RQ2",tx("How do advance orders change survey time?","Come cambiano i tempi con gli ordini anticipati?"),
+      tx("A negative value means less time or less repeated coverage with the predictor. Mean time differences use dates when both strategies finished. Mean repeats per target pixel use all dates.",
+        "Un valore negativo indica meno tempo o meno ripetizioni con il predittore. La differenza media in minuti usa le date in cui entrambe finiscono. Le ripetizioni per pixel bersaglio usano tutte le date."),
+      [tx("Comparison","Confronto"),tx("Both finished","Date comuni"),"Δ min",tx("Δ repeats/pixel","Δ ripet./pixel")],contrasts,"matched-time");
+    const hasEnergy=!!report.access;
+    const cost=["S3","S4-T","S4-P"].map(name=>{
+      const g=byPolicy.get(name), row=[name,number(avg(g.map(r=>r.orders)),2),number(avg(g.map(r=>r.mac)),1)];
+      if(hasEnergy) row.push(number(avg(g.filter(r=>r.areaHa>0).map(r=>CoastalAllDays.energy(r,report.access[site],"central","3").wh[0]/r.areaHa)),1));
+      return row;
+    });
+    data("RQ2",tx("What does coordination cost?","Quanto costa il coordinamento?"),
+      tx("Mean radio traffic per mission. Orders are application payload. MAC includes protocol traffic.","Traffico medio per missione. Gli ordini contano i dati applicativi. Il traffico MAC include il protocollo.")+
+      (hasEnergy?tx(" Survey energy uses central motor load and Raspberry Pi."," L’energia del rilievo assume carico motori centrale e Raspberry Pi."):""),
+      [tag,tx("Orders (kB)","Ordini (kB)"),"MAC (kB)",...(hasEnergy?["Wh/ha"]:[])],cost,"resources");
+    const refs=report.references.filter(r=>r.site===site && r.profile===radio);
+    const forecasts=["motion","persistence"].map(k=>{
+      const scores=refs.map(r=>r.scores[k]),sum=f=>scores.reduce((a,b)=>a+b[f],0);
+      const hits=sum("hits"),falseAlarms=sum("false_alarms");
+      return [k==="motion"?"S4-T":"S4-P",fraction(hits,hits+sum("misses")),fraction(falseAlarms,hits+falseAlarms),number(avg(scores.flatMap(s=>s.lead_s)),2)];
+    });
+    data("RQ3",tx("Which predictor warned in time?","Quale predittore ha avvisato in tempo?"),
+      tx("Same radio observations on ","Stesse osservazioni radio su ")+refs.length+tx(" reference routes. Lead time uses detected outages."," rotte di riferimento. Il preavviso usa le disconnessioni anticipate."),
+      [tag,tx("Detected / outages","Anticipate / interruzioni"),tx("False / alerts","Falsi / avvisi"),tx("Lead (s)","Anticipo (s)")],forecasts,"reference");
+  }
+
+  function grid(catalog) {
+    const {completion,data,tag}=cards(document.getElementById("grid-findings"),"grid-"+I18N.lang);
+    const groups=CORE.map(name=>catalog.runs.filter(r=>r.policy===name));
+    completion(groups.map(g=>({name:g[0].policy,n:g.filter(r=>r.complete).length,total:g.length})),120);
+    data("RQ1 · RQ2",tx("Time and repeat observations","Tempi e osservazioni ripetute"),
+      tx("Means across six conditions. Each unfinished run contributes 120 minutes to restricted time.","Medie sulle sei condizioni. Nel tempo ristretto ogni missione incompleta contribuisce con 120 minuti."),
+      [tag,tx("Restricted mean (min)","Tempo ristretto (min)"),tx("Repeat entries / mission","Ingressi ripetuti / missione")],
+      groups.map(g=>[g[0].policy,number(avg(g.map(r=>r.restricted_s/60)),2),number(avg(g.map(r=>r.redundant)),1)]),"outcomes");
+    data("RQ2",tx("How much data did each queue send?","Quanti dati ha trasmesso ciascuna coda?"),
+      tx("Mean serialized payload per mission, including failed attempts in the attempted column.","Dati applicativi medi per missione. I tentativi comprendono anche gli invii falliti."),
+      [tag,tx("Attempted (kB)","Tentati (kB)"),tx("Delivered (kB)","Consegnati (kB)")],
+      groups.filter(g=>["S3","S4-T","S4-P"].includes(g[0].policy)).map(g=>[g[0].policy,number(avg(g.map(r=>r.attempted_bytes/1000)),2),number(avg(g.map(r=>r.delivered_bytes/1000)),2)]),"traffic");
+    data("RQ3",tx("How reliable were the warnings?","Quanto erano affidabili gli avvisi?"),
+      tx("Both predictors were scored on 180 fixed-route scenarios.","I due predittori sono valutati sugli stessi 180 scenari a rotta fissa."),
+      [tag,tx("Detected / outages","Anticipate / interruzioni"),tx("False / alerts","Falsi / avvisi")],
+      (catalog.warnings||[]).map(r=>[r.method==="trend"?"S4-T":"S4-P",fraction(r.true_positives,r.eligible_outages),fraction(r.false_positives,r.alerts)]),"warnings");
+  }
+  return {coastal,grid};
 })();

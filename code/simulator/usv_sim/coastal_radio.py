@@ -6,12 +6,13 @@ import math
 import struct
 from dataclasses import dataclass
 from hashlib import blake2b
-from pathlib import Path
 
 import numpy as np
 
+from .coastal_survey import DATA
+
 PROFILES = {"2.4": (2.412e9, 18, 5), "5": (5.240e9, 16, 7)}
-SEA_FIT = json.loads((Path(__file__).with_name("coastal_data") / "radio.json").read_text())[
+SEA_FIT = json.loads((DATA / "radio.json").read_text())[
     "profiles"
 ]
 # ns-3.45 AwgnErrorTableBcc32, MCS0, 32-byte reference frame.

@@ -530,7 +530,7 @@ tr.selected { background: var(--accent-soft); }
   .dec-sketch svg { max-height: none; }
   .deck-body:has(.dec-data-chart) { overflow-x: auto; }
 }
-body:not([data-view="coastal-results"]) #coastal-exhibits { display: none; }
+
 #coastal-exhibits { margin-bottom: 1.2rem; }
 #coastal-exhibits details { border-top: 1px solid var(--border); padding: .8rem 0; }
 #coastal-exhibits summary { cursor: pointer; font-weight: 600; }
@@ -751,7 +751,6 @@ body.motion-paused .scroll-reveal { opacity: 1; filter: none; transform: none; t
 .sidebar { overflow: hidden; }
 .sidebar nav { min-height: 0; overflow-y: auto; }
 .sidebar-footer, .brand { flex-shrink: 0; }
-#study-archive summary { cursor: pointer; color: var(--muted-foreground); padding: var(--s-2) var(--s-3); font-size: var(--text-sm); }
 .connection-cards { display: flex; flex-wrap: wrap; gap: .45rem; }
 .connection-card { flex: 1 1 auto; text-align: center; padding: 5px 8px; border: 1px solid currentColor; border-radius: var(--radius); font: 600 var(--text-xs) var(--font-sans); }
 .connection-card[data-status="on"] { color: #087143; background: #e5fff1; border-color: #25ad71; }
@@ -795,8 +794,8 @@ body[data-view="coastal-results"] .coastal-replay, body[data-view="coastal"] .co
 body[data-view="coastal-results"] .coastal-layout { display: block; }
 body[data-view="coastal-results"] .coastal-setup { position: static; display: flex; flex-direction: row; align-items: end; flex-wrap: wrap; }
 body[data-view="coastal-results"] .coastal-setup > :is(div, p, button, output) { display: none; }
-#coastal-history { display: block; width: 100%; height: auto; stroke: none; }
-#coastal-history text { fill: var(--muted-foreground); stroke: none; font: 12px var(--font-sans); }
+:is(#coastal-history,#coastal-radio-history) { display: block; width: 100%; height: auto; stroke: none; }
+:is(#coastal-history,#coastal-radio-history) text { fill: var(--muted-foreground); stroke: none; font: 12px var(--font-sans); }
 .coastal-viewport { position: relative; }
 .coastal-zoom { position: absolute; top: var(--s-2); right: var(--s-2); display: flex; gap: 3px; }
 .coastal-zoom button { min-width: 32px; min-height: 32px; padding: 4px 8px; }
@@ -813,7 +812,7 @@ body[data-view="coastal-results"] .coastal-setup > :is(div, p, button, output) {
 .coastal-boats dl { display:grid; grid-template-columns:1fr auto; gap:.4rem 1rem; margin-bottom:0; }
 .coastal-boats dd { margin:0; font-variant-numeric:tabular-nums; }
 .coastal-playback select { width:auto; }
-#coastal-history { cursor:crosshair; }
+:is(#coastal-history,#coastal-radio-history) { cursor:crosshair; }
 #coastal-batch-picker summary { cursor:pointer; }
 #coastal-batch-picker select { max-width:100%; }
 body[data-view="coastal-results"] .coastal-analysis, body:not([data-view="coastal-radio"]) .coastal-radio-only,
@@ -852,3 +851,73 @@ body[data-view="coastal-results"] .coastal-day-field { display:none; }
 .coastal-results .coastal-table :is(th,td):first-child { text-align:left; }
 .coastal-results .coastal-table tbody th { background:var(--surface); position:static; }
 .coastal-results .coastal-table tbody tr:nth-child(even) :is(td,th) { background:var(--muted); }
+/* The selected campaign is readable above the historical evidence. */
+#coastal-all75 { margin: 1.2rem 0; }
+.campaign-nav, .campaign-controls, .campaign-sources { display:flex; flex-wrap:wrap; gap:.55rem; }
+.campaign-nav { margin:0 0 .85rem; }
+.campaign-nav [aria-pressed="true"] { background:var(--foreground); color:var(--background,#fff); }
+.campaign-card .card-kicker { margin:0 0 .4rem; }
+.campaign-note { max-width:85ch; margin:.8rem 0; line-height:1.55; }
+.campaign-controls { margin:1rem 0; align-items:end; }
+.campaign-controls:empty { display:none; }
+.campaign-table-head { display:flex; align-items:center; justify-content:space-between; gap:.8rem; margin-top:1.45rem; }
+.campaign-table-head h3, .campaign-table-head figcaption { margin:0; font-size:1.03rem; font-weight:650; }
+.campaign-figure { margin:1.15rem 0; max-width:49rem; }
+.campaign-figure .chart { margin-top:.65rem; }
+.campaign-sources { margin-top:1rem; gap:.8rem; }
+#coastal-all75 .coastal-table { margin-top:.6rem; }
+#coastal-all75 table { min-width:35rem; table-layout:auto; }
+#coastal-all75 .coastal-table :is(td,th) { padding:.65rem .8rem; }
+#coastal-more-charts { margin:1.25rem 0; }
+#coastal-more-charts > summary { cursor:pointer; padding:.75rem 0; font-weight:650; }
+
+/* Research results are separate destinations; each opens on the primary comparisons. */
+.study-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s-4); }
+.study-card { gap:.8rem; align-items:stretch; }
+.study-card header h2 { margin:.3rem 0 0; font-size:clamp(1.05rem,1.5vw,1.38rem); line-height:1.24; }
+.study-card .chart { max-width:32rem; margin:auto 0; }
+.study-note { color:var(--muted-foreground); line-height:1.45; font-size:.88rem; }
+.study-table { display:flex; flex-direction:column; gap:.75rem; margin-top:auto; }
+.study-table .table-scroll { overflow-x:auto; }
+.study-table table { width:100%; min-width:0; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.study-table th, .study-table td { padding:.55rem .4rem; border-bottom:1px solid var(--border); text-align:right; }
+.study-table thead th { background:var(--muted); font-size:.77rem; text-transform:none; white-space:normal; letter-spacing:0; }
+.study-table tbody th { white-space:nowrap; }
+.study-table tr > :first-child { text-align:left; }
+.study-download { align-self:flex-start; font-size:.8rem; }
+.coastal-results .study-table table { table-layout:auto; min-width:0; }
+.study-scenarios { display:flex; flex-wrap:wrap; gap:.4rem; margin:0 0 1rem; }
+.scenario-button { padding:.5rem .85rem; border:1px solid var(--border); border-radius:var(--radius); font:inherit; font-size:.86rem; background:var(--surface); color:var(--foreground); cursor:pointer; }
+.scenario-button[aria-pressed=true] { border-color:var(--foreground); background:var(--foreground); color:var(--surface); }
+.study-supplement, #campaign-deep, #coastal-more-charts { border-top:1px solid var(--border); margin-top:1.25rem; }
+.study-supplement > summary, #campaign-deep > summary, #coastal-more-charts > summary { cursor:pointer; font-weight:650; padding:.9rem 0; }
+#grid-details[open] > :not(summary) { margin-top:var(--s-5); }
+.study-page .campaign-status:empty { display:none; }
+.study-page .campaign-status:not(:empty) { margin:.75rem 0; }
+body:not([data-view="coastal-jobs"]) #job-report-link { display:none; }
+.sidebar .nav-item { text-decoration:none; }
+@media(max-width:850px) { .study-cards { grid-template-columns:1fr; } }
+
+#study-archive a { text-decoration:none; }
+.context-back { display:inline-flex; gap:.4rem; margin-bottom:var(--s-3); }
+.context-back[hidden], .awaiting-coastal-replay .replay-radio-link,
+body[data-view="coastal-radio"] .coastal-setup > .coastal-run-action { display:none; }
+
+#view-coastal .coastal-layout { align-items:start; }
+.coastal-setup .survey-launches { display:grid; gap:.4rem; margin-top:.4rem; }
+.survey-launches button { width:100%; justify-content:center; }
+.survey-launches output { color:var(--muted-foreground); font-size:.8rem; }
+.survey-launches output:empty { display:none; }
+.survey-launches progress { width:100%; height:.65rem; accent-color:var(--accent); }
+.coastal-figure output { display:block; font-variant-numeric:tabular-nums; color:var(--accent-ink); }
+.coastal-kpis { margin-block:1rem; }
+.coastal-boats .card { padding:1rem; }
+.coastal-boats h3 { margin:0; display:flex; gap:.6rem; align-items:center; }
+.coastal-boats h3 svg { color:#124bae; width:1.25rem; height:1.25rem; }
+#coastal-boat-b h3 svg { color:#a84809; }
+.coastal-boats dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(6rem,1fr)); gap:.6rem; }
+.coastal-boats dl > div { background:var(--muted); border-radius:var(--radius); padding:.55rem; }
+.coastal-boats dt { font-size:.72rem; color:var(--muted-foreground); }
+.coastal-boats dd { font-size:1rem; font-weight:650; }
+.survey-saved { margin-block:1rem; }
+.survey-log .coastal-table { max-height:18rem; overflow:auto; }

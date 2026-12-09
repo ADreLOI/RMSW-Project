@@ -2,6 +2,7 @@
 
 import heapq
 import math
+import os
 from collections import defaultdict
 from datetime import datetime
 from functools import lru_cache
@@ -9,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-DATA = Path(__file__).with_name("coastal_data")
+DATA = Path(os.environ.get("USV_COASTAL_DATA", Path(__file__).with_name("coastal_data")))
 SITES = ("rainsford", "the-narrows")
 CRUISE = 4 * 1852 / 3600
 LIMIT = 27000

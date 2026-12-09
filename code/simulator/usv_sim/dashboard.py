@@ -150,6 +150,41 @@ class Lab:
         present = sum(wave_path(self.root / "coastal-fields", date).is_file() for date in dates)
         return {"fields": present, "dates": len(dates), "missions": len(cases)}
 
+    def survey75_inputs(self):
+        import numpy as np
+        from .coastal_campaign import wave_path
+
+        study = self.root / "coastal-all75"
+        if not (study / "data/environment.npz").is_file():
+            return None
+        with np.load(study / "data/environment.npz") as env:
+            days = env["dates"].tolist()[1:]
+        if len(set(days)) != 75:
+            raise ValueError("Incomplete 75-day calendar")
+        fields = sum(wave_path(study / "fields", day).is_file() for day in days)
+        return {"calendar": days, "dates": len(days), "missions": len(days) * 22, "fields": fields,
+                "archive": (study / "campaign/report.json").is_file()}
+
+    def survey75_process(self, mode, destination, case):
+        study = self.root / "coastal-all75"
+        return dict(args=[sys.executable, "-m", "usv_sim.survey_job", mode,
+                          str(study), str(destination), *case],
+                    env={**os.environ, "USV_COASTAL_DATA": str(study / "data")},
+                    cwd=SIMULATION, text=True)
+
+    @lru_cache(maxsize=3)
+    def survey75_replay(self, site, day, radio, policy):
+        from .coastal import POLICIES, PROFILES, SITES
+        inputs = self.survey75_inputs()
+        if (not inputs or not inputs["archive"] or day not in inputs["calendar"] or
+                site not in SITES or radio not in PROFILES or policy not in POLICIES):
+            raise ValueError("Unknown 75-day recording")
+        case = (site, day, "independent" if policy == "S1" else radio, policy)
+        result = subprocess.run(**self.survey75_process("replay", self.root, case), capture_output=True)
+        if result.returncode:
+            raise ValueError("The archived replay could not be verified against the study inputs")
+        return json.loads(result.stdout)
+
     def record(self, identity, **fields):
         with self.lock:
             self.jobs[identity].update(fields, updated_utc=utc_now())
@@ -158,7 +193,24 @@ class Lab:
     def submit(self, action, data):
         if action not in ("run", "coastal", "coastal-campaign", "tests", "smoke", "full"):
             raise ValueError("Unknown action")
-        if action == "run":
+        all_days = isinstance(data, dict) and data.get("study") == "coastal-all75"
+        if all_days:
+            from .coastal import POLICIES, PROFILES, SITES
+            from .coastal_campaign import wave_path
+
+            inputs = self.survey75_inputs()
+            if not inputs:
+                raise ValueError("75-day study inputs unavailable")
+            if action == "coastal":
+                if (set(data) != {"study", "site", "date", "radio", "policy"} or
+                        data["site"] not in SITES or data["date"] not in inputs["calendar"] or
+                        data["radio"] not in PROFILES or data["policy"] not in POLICIES):
+                    raise ValueError("Invalid 75-day scenario")
+                if not wave_path(self.root / "coastal-all75/fields", data["date"]).is_file():
+                    raise ValueError("Missing SWAN field for requested day")
+            elif action != "coastal-campaign" or set(data) != {"study"}:
+                raise ValueError("Invalid 75-day campaign request")
+        elif action == "run":
             data = validate_request(data)
         elif action == "coastal":
             from .coastal import POLICIES as strategies, PROFILES, SITES
@@ -177,7 +229,8 @@ class Lab:
             raise ValueError("This action does not accept experiment fields")
         total = 1
         if action == "coastal-campaign":
-            inputs = self.coastal_campaign_inputs()
+            if not all_days:
+                inputs = self.coastal_campaign_inputs()
             if inputs["fields"] != inputs["dates"]:
                 raise ValueError(f"SWAN fields available: {inputs['fields']}/{inputs['dates']}")
             total = inputs["missions"]
@@ -205,7 +258,24 @@ class Lab:
         progress = lambda message, done, total: self.record(identity, message=message, done=done, total=total)
         try:
             action = record["action"]
-            if action == "run":
+            if record["request"].get("study") == "coastal-all75":
+                scenario = record["request"]
+                batch = action == "coastal-campaign"
+                case = [] if batch else [scenario["site"], scenario["date"],
+                    "independent" if scenario["policy"] == "S1" else scenario["radio"], scenario["policy"]]
+                with (destination / "worker.log").open("w") as log, subprocess.Popen(
+                    **self.survey75_process("campaign" if batch else "single", destination, case),
+                    stdout=subprocess.PIPE, stderr=log,
+                ) as worker:
+                    for line in worker.stdout:
+                        done, total = json.loads(line)
+                        progress("Verified missions" if batch else "Simulated seconds", done, total)
+                    if worker.wait():
+                        raise RuntimeError("75-day survey worker failed. See worker.log in the job directory.")
+                if batch:
+                    self.record(identity, status="passed", message="Campaign verified and analyzed", finished_utc=utc_now())
+                    return
+            elif action == "run":
                 publish = (lambda sample: self.on_sample({"job": identity, **sample})) if self.on_sample else None
                 rows = run_bundle(destination, record["request"], self.core / "frozen-design.json", progress, publish)
                 export_figures(destination / "figures", rows)
@@ -326,7 +396,7 @@ class Lab:
         tables = {name: csv_rows(self.core / f"{name}.csv") for name in
                   ("condition-summary", "paired-contrasts", "component-resources", "outage-diagnostics")
                   if (self.core / f"{name}.csv").exists()}
-        return {"schema": 1, "coastal_jobs": True, "coastal_scenario_dates": True, "coastal_campaign": self.coastal_campaign_inputs(),
+        return {"schema": 1, "coastal_jobs": True, "coastal_scenario_dates": True, "coastal_campaign": self.coastal_campaign_inputs(), "coastal_all75": self.survey75_inputs(),
                 "token": self.token, "design": self.design, "runs": rows,
                 "available_traces": sorted(available), "tables": tables,
                 "warnings": read_json(self.core / "warning-summary.json", []),
@@ -472,7 +542,9 @@ def handler_for(lab):
                     record["provenance"] = read_json(lab.root / record["id"] / "provenance.json")
                     self.send(200, record)
                 elif url.path == "/api/trace":
-                    if "case" in query:
+                    if arg("dataset") == "coastal-all75":
+                        self.send(200, lab.survey75_replay(arg("site"), arg("date"), arg("radio"), arg("policy")))
+                    elif "case" in query:
                         self.send(200, lab.campaign_replay(arg("dataset"), arg("case")))
                     else:
                         self.send(200, lab.trace(arg("dataset", "core"), arg("run")))

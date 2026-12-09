@@ -98,6 +98,7 @@ def simulate(
     wave_file=None,
     radio_offset_db=0.0,
     intervention=None,
+    progress=None,
 ):
     if policy not in POLICIES or site not in SITES or not 1 <= limit <= LIMIT:
         raise ValueError("Invalid coastal mission")
@@ -164,6 +165,8 @@ def simulate(
         meeting, eta = rendezvous(s, boats)
         event("meeting", 0, node=meeting, planned_time=eta)
     for t in range(limit):
+        if progress and t % 300 == 0:
+            progress(t, limit)
         if revision and t == intervention.revision_s:
             event("revision", t, retired=sorted(revision.sector))
             free.difference_update(revision.sector)
@@ -387,7 +390,7 @@ def check_output(root):
 
 
 def run_bundle(root, site, date, profile, policy, limit, link, wave_file=None, radio_offset_db=0.0,
-               intervention=None):
+               intervention=None, progress=None):
     check_output(root)
     root.mkdir(parents=True, exist_ok=True)
     name = datetime.now(timezone.utc).strftime("coastal-%Y%m%dT%H%M%SZ-")
@@ -402,7 +405,7 @@ def run_bundle(root, site, date, profile, policy, limit, link, wave_file=None, r
             )
 
         result = simulate(
-            site, date, profile, policy, limit, link, record, wave_file, radio_offset_db, intervention
+            site, date, profile, policy, limit, link, record, wave_file, radio_offset_db, intervention, progress
         )
     if wave_file:
         result["swan_sha256"] = sha256(Path(wave_file).read_bytes()).hexdigest()

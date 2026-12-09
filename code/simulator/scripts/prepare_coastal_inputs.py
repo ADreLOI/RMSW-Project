@@ -10,7 +10,7 @@ from urllib.request import urlretrieve
 
 import numpy as np
 import rasterio
-from prepare_coastal_design import MAPS, prepare_map
+from prepare_coastal_design import MAPS, prepare_map, select_windows
 from pyproj import Transformer
 
 DATA = Path(__file__).resolve().parents[1] / "usv_sim" / "coastal_data"
@@ -53,7 +53,9 @@ def seconds(stamp):
     return int((datetime.fromisoformat(stamp.rstrip("Z")) - datetime(2026, 6, 1)).total_seconds())
 
 
-def prepare(source, output):
+def prepare(source, output, all_eligible=False, environment_only=False):
+    if all_eligible and output.resolve() == DATA.resolve():
+        raise ValueError("Choose a separate output directory for the all-days design")
     source.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
     hashes = {}
@@ -66,7 +68,16 @@ def prepare(source, output):
         hashes[name] = sha256(path.read_bytes()).hexdigest()
         if name in EXPECTED and hashes[name] != EXPECTED[name]:
             raise ValueError(f"{name}: source checksum differs")
-    windows = list(csv.DictReader((MAPS / "finestre-onde.csv").read_text().splitlines()))
+    calendar = MAPS / "finestre-onde.csv"
+    if all_eligible:
+        calendar = output / calendar.name
+        selected = select_windows(source, all_eligible=True)
+        with calendar.open("w", newline="") as stream:
+            writer = csv.writer(stream, lineterminator="\n")
+            writer.writerow(["start_utc", "hs_tercile", "mean_boundary_hs_m"])
+            writer.writerows((t.isoformat() + "Z", group, round(h, 4)) for t, group, h in selected)
+        (output / "radio.json").write_bytes((DATA / "radio.json").read_bytes())
+    windows = list(csv.DictReader(calendar.read_text().splitlines()))
     with (source / "SLL-3425.csv").open() as stream:
         rows = csv.reader(stream)
         next(rows)
@@ -107,6 +118,8 @@ def prepare(source, output):
     # first current event. Choose the next June window if inputs do not bracket it.
     if min(map(seconds, dates)) < max(v[0][0] for v in current.values()):
         raise ValueError("Current events do not bracket pilot start")
+    if max(map(seconds, dates)) + 27000 > min(v[-1][0] for v in current.values()):
+        raise ValueError("Current events do not bracket the last mission")
     transform = Transformer.from_crs(4326, 32619, always_xy=True).transform
     np.savez_compressed(
         output / "environment.npz",
@@ -116,11 +129,23 @@ def prepare(source, output):
         stations=[transform(*p) for p in STATIONS.values()],
         **current,
     )
+    (output / "provenance.json").write_text(
+        json.dumps({"sha256": hashes, "urls": URLS, "pilot": dates[0]}, indent=2) + "\n"
+    )
+    if not environment_only:
+        prepare_maps(source, output, all_eligible)
+
+
+def prepare_maps(source, output, all_eligible):
+    with np.load(output / "environment.npz") as environment:
+        minimum = float(environment["tide"][1:].min())
     with rasterio.open(source / "coastal.tif") as ds:
         if "NAVD88" not in ds.tags().get("TIFFTAG_IMAGEDESCRIPTION", ""):
             raise ValueError("Unexpected terrain datum")
         for site in ("rainsford", "the-narrows"):
-            a = prepare_map(ds, site, tide[1:].min(), output, write_plan=False)
+            a = prepare_map(ds, site, minimum, output, write_plan=all_eligible)
+            if all_eligible:
+                continue
             b = json.loads((MAPS / (site + "-passate.geojson")).read_text())
             for key in ("start_lonlat", "reference_lengths_m"):
                 np.testing.assert_allclose(a[key], b[key], atol=1e-8, rtol=0)
@@ -132,14 +157,18 @@ def prepare(source, output):
                 atol=1e-8,
                 rtol=0,
             )
-    (output / "provenance.json").write_text(
-        json.dumps({"sha256": hashes, "urls": URLS, "pilot": dates[0]}, indent=2) + "\n"
-    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--output", type=Path, default=DATA)
+    parser.add_argument("--all-eligible", action="store_true", help="One complete window per eligible date")
+    parser.add_argument("--stage", choices=("all", "environment", "maps"), default="all")
     args = parser.parse_args()
-    prepare(args.source, args.output)
+    if args.all_eligible and args.output.resolve() == DATA.resolve():
+        parser.error("--all-eligible requires a separate --output")
+    if args.stage == "maps":
+        prepare_maps(args.source, args.output, args.all_eligible)
+    else:
+        prepare(args.source, args.output, args.all_eligible, args.stage == "environment")

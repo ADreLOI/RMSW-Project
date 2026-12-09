@@ -15,15 +15,10 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
-import shapely
 from pyproj import Transformer
 from rasterio.features import geometry_mask
 from rasterio.transform import from_origin
 from rasterio.warp import Resampling, reproject
-from scipy import ndimage
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import shortest_path
-from shapely.geometry import Polygon, mapping, shape
 
 MAPS = Path(__file__).resolve().parents[3] / "docs" / "mappe-costiere"
 ORIGINS = {"rainsford": (-70.9495444, 42.2723444), "the-narrows": (-70.9302667, 42.3198333)}
@@ -33,7 +28,7 @@ TO_UTM = Transformer.from_crs(4326, 32619, always_xy=True).transform
 TO_LONLAT = Transformer.from_crs(32619, 4326, always_xy=True).transform
 
 
-def select_windows(source):
+def select_windows(source, all_eligible=False):
     with (source / "SLL-3425.csv").open() as stream:
         rows = csv.reader(stream)
         next(rows)
@@ -61,6 +56,9 @@ def select_windows(source):
     ordered = sorted(daily)
     selected = []
     for group, indices in enumerate(np.array_split(np.arange(len(ordered)), 3), 1):
+        if all_eligible:
+            selected.extend((ordered[i][1], group, ordered[i][0]) for i in indices)
+            continue
         if len(indices) < 14:
             raise ValueError("At least 14 eligible dates are required in each wave-height stratum")
         # Preserve the original 12 dates, then sample the midpoints of the two
@@ -75,6 +73,7 @@ def select_windows(source):
 
 
 def survey_lines(water, depth):
+    from scipy import ndimage
     # Cover connected pixels along each perpendicular, using the shallower of
     # the track depth and target depth. Stop at land or a shallow-water gap.
     seen = np.zeros_like(water)
@@ -104,6 +103,8 @@ def survey_lines(water, depth):
 
 def reference_distances(water, starts, legs, swap):
     """Construct two radio-independent traversals, with connectors inside the water mask."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import shortest_path
     ids = np.full(water.shape, -1, dtype=int)
     ids[water] = np.arange(water.sum())
     edges = []
@@ -140,6 +141,12 @@ def reference_distances(water, starts, legs, swap):
 
 
 def prepare_map(dataset, site, sea_level, output, write_plan=True):
+    import shapely
+    from scipy import ndimage
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import shortest_path
+    from shapely.geometry import Polygon, mapping, shape
+
     region = shapely.transform(
         shape(json.loads((MAPS / (site + ".geojson")).read_text())["geometry"]),
         TO_UTM,

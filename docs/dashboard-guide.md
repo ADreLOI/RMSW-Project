@@ -4,17 +4,20 @@ The dashboard runs the actual Python simulator locally. All computation (simulat
 
 ## Views at a glance
 
-The coastal map replays one mission at a time. Play, speed, seek and restart operate on the selected recording. The two vessel cards report grid coordinates, sampled track length and mean speed between consecutive recorded positions. The coloured footprint shows the unique sonar cells observed by that frame. To inspect a completed evaluation on the connected engine, choose its campaign and date in the map's replay picker and open the case matching the site, radio and strategy. S1 has one independent route per date and site. The replay label identifies its source.
+Choose the survey area, radio band, one of the 75 evaluation dates and a coordination strategy. The map opens the matching recording from the connected engine automatically. S1 has one radio-independent route per site and date. The first Rainsford S4-T recording is also packaged for offline viewing. Clicking the sonar or radio timeline moves the map, both cursors and the two vessel cards to the same recorded instant. The cards show local east/south coordinates, distance along the sampled track and speed over the latest sample interval.
 
-Coastal Results has separate survey and radio views. The survey curve displays the selected run and the strategy comparison is labelled as the June pilot. The radio curve shows vessel separation with recorded outages, and its log links each onset to the preceding or coincident map sample. An outage still open at mission end has a lower-bound duration. Chart cards and the coastal map offer PNG downloads.
+Each Results page opens on the recorded outcomes for one experiment. The coastal pages show the six strategies for the selected site and radio band. S1 follows one preassigned route per site and date, shared across bands. Choose a scenario to update all four cards together. Expand the details below the cards for supporting figures and tables.
 
 | Navigation | View | What it shows |
 |---|---|---|
-| Simulation | Survey map | Select and replay a June scenario, or run it on the connected engine. The separate full campaign button runs all 924 evaluation missions, regardless of the selectors. Prepare the 42 SWAN files in `code/simulator/results/lab/coastal-fields/` and reload the dashboard. The map reports verified missions. The completed job offers the design manifest and paired comparisons CSV. |
-| Results | Mission results | Coverage over time and the six strategies for the selected site and radio. Time to full sonar coverage and end of planned passes are reported separately. |
-| Results | Previous study | The original grid replay, radio view, event log, retained study results, workflow launcher and original guide. Use the archive for the former simulation controls. |
-| Education | Guide | How the coastal sonar coverage metric works and how to read a mission. |
-| Education | Presentation | Select a dated deck. The 11 December rehearsal and 15 December final seminar share an eight-slide draft in English and Italian. Their coastal results are also available under Mission results. |
+| Simulation | Survey map | Run the selected scenario or start the full 1,650-mission campaign. Progress shows simulated time against the 450-minute horizon for one mission and verified mission count for a campaign. The engine reads the study inputs and wave fields from `code/simulator/results/lab/coastal-all75/`. Each new job has its own output directory. |
+| Survey map | Radio timeline and outage log | Inspect boat separation and link outages below the sonar chart. |
+| Survey map | Previously launched simulations | Inspect saved local jobs and open their campaign results. |
+| Results | Coastal study · 75 dates | Completion counts, paired time and repeat coverage, radio traffic, estimated energy per hectare and predictor warnings. Details include individual mission times and modeled return costs. |
+| Results | Coastal study · 42 dates | The archived coastal campaign with its own completion counts, paired comparisons, radio traffic, warning results and supporting figures. |
+| Results | Original grid | Five strategies across six synthetic conditions. Expand the details for condition-specific comparisons, benchmarks and the E1–E3 extension. |
+| Original grid | Grid tools | Replay grid missions, inspect their event logs and access the earlier simulation tools. |
+| Education | Presentation | Select a dated deck. The December seminar draft uses the 42-date coastal study. |
 
 EN / IT switches language on each view. The two status cards track the browser's relay connection and the Python engine independently. The local Docker web service mounts the dashboard assets read-only from the checkout. After recreating the local web container once, refresh the browser to see subsequent HTML, CSS and JavaScript edits.
 

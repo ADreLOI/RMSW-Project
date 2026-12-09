@@ -243,7 +243,13 @@ def main():
         ["Site|Area","Policy|Strategia","Peak RSS (MiB)|Picco RSS (MiB)"],
         [[SITES[r["site"]],r["policy"],round(r["peak_rss_bytes"]/2**20,2)] for r in profile["missions"]])
     (web/"review.json").write_text(json.dumps(sections,ensure_ascii=False),encoding="utf-8")
-    shutil.copyfile(args.primary/"report.json",web/"primary.json")
+    target = web/"primary.json"
+    archived = json.loads((args.primary/"report.json").read_bytes())
+    if target.exists():
+        campaigns = json.loads(target.read_bytes()).get("campaigns")
+        if campaigns:
+            archived["campaigns"] = campaigns
+    target.write_text(json.dumps(archived,separators=(",",":"),ensure_ascii=False),encoding="utf-8")
     if args.report_project:
         target=args.report_project/"generated"/"coastal-review"
         target.mkdir(parents=True,exist_ok=True)

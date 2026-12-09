@@ -7,8 +7,8 @@ const transport = window.LabConnection;
 const CORE = ["S1", "S2", "S3", "S4-T", "S4-P"];
 const EXTRA = ["S4-E", "S4-K", "S4-G", "S4-L", "S4-M", "S4-O"];
 const ALL = [...CORE, ...EXTRA];
-const VIEWS = ["map", "coastal", "coastal-results", "coastal-radio", "coastal-jobs", "link", "log", "core", "extension", "runs", "guide", "presentation"];
-const LEGACY_VIEWS = { mission: "map", evidence: "core", activity: "runs" };
+const VIEWS = ["map", "coastal", "coastal-75", "coastal-42", "campaign-report", "coastal-radio", "coastal-jobs", "link", "log", "core", "extension", "runs", "guide", "presentation"];
+const LEGACY_VIEWS = { "coastal-radio": "coastal", "coastal-results": "coastal-75", mission: "map", evidence: "core", activity: "runs" };
 const LENGTHS = [2, 5, 10];
 
 const root = getComputedStyle(document.documentElement);
@@ -62,17 +62,18 @@ async function api(url, body) {
 /* ---------- navigation ---------- */
 function locationView() {
   const name = location.hash.slice(1);
-  return ({map: "coastal", guide: "coastal", "survey-guide": "coastal", "archive-map": "map", "archive-guide": "guide"})[name] || name || "coastal";
+  return ({"coastal-results": "coastal-75", map: "coastal", guide: "coastal", "survey-guide": "coastal", "archive-map": "map", "archive-guide": "guide"})[name] || name || "coastal";
 }
-const coastalView = name => ["coastal", "coastal-results", "coastal-radio"].includes(name);
+const coastalView = name => ["coastal", "coastal-radio"].includes(name);
 function view(name, { scroll = true } = {}) {
   name = LEGACY_VIEWS[name] || name;
   if (!VIEWS.includes(name)) name = "coastal";
   state.view = name;
   document.body.dataset.view = name;
-  const archive = $("study-archive");
-  const inArchive = Array.from(archive.querySelectorAll("[data-view]")).some(item => item.dataset.view === name);
-  archive.open = inArchive;
+  const inArchive = ["map", "link", "log", "runs", "extension", "guide"].includes(name);
+  const surveyDetail = ["coastal-radio", "coastal-jobs", "campaign-report"].includes(name);
+  $("back-to-grid").hidden = !inArchive;
+  $("back-to-survey").hidden = !surveyDetail;
   $("run-status-bar").hidden = !inArchive;
   $("tour-button").hidden = !inArchive;
   if (name !== "coastal") CoastalView.stop();
@@ -80,7 +81,7 @@ function view(name, { scroll = true } = {}) {
     $("coastal-title").setAttribute("data-i18n", "nav." + name);
     $("coastal-title").textContent = t(`nav.${name}`);
     const lead = $("coastal-title").nextElementSibling;
-    lead.dataset.i18n = name === "coastal-results" ? "coastal.reportLead" : name === "coastal-radio" ? "coastal.radioLead" : "coastal.lead";
+    lead.dataset.i18n = name === "coastal-radio" ? "coastal.radioLead" : "coastal.lead";
     lead.textContent = t(lead.dataset.i18n);
     CoastalView.open();
   }
@@ -97,14 +98,16 @@ function view(name, { scroll = true } = {}) {
   }
   document.querySelectorAll(".view").forEach((e) => e.classList.toggle("active", e.id === `view-${section}`));
   document.querySelectorAll(".nav-item").forEach((e) => {
-    const on = e.dataset.view === name;
+    const parent = (inArchive && e.dataset.view === "core") || (surveyDetail && e.dataset.view === "coastal");
+    const on = e.dataset.view === name || parent;
     e.classList.toggle("active", on);
-    if (on) e.setAttribute("aria-current", "page"); else e.removeAttribute("aria-current");
+    if (on) e.setAttribute("aria-current", parent ? "location" : "page"); else e.removeAttribute("aria-current");
   });
   const hash = ({map: "archive-map", guide: "archive-guide"})[name] || name;
   history.replaceState(null, "", `#${hash}`);
   document.title = `${t(`nav.${name}`)} · USV·PAC`;
   closeMenu();
+  if (CoastalView.isReport(name)) CoastalView.openReport(name);
   if (name === "presentation") renderSlide();
   if (name === "extension") loadExtension();
   if (name === "core" && state.catalog) renderEvidence();
@@ -742,6 +745,7 @@ function conditionRows() {
 function renderEvidence() {
   const c = state.catalog;
   if (!c) return;
+  if (state.view === "core") StudyFindings.grid(c);
   const slow = $("study-slow").value === "true", length = +$("study-length").value;
   const match = (r) => truthy(r.slowdown) === slow && +r.fade_length === length;
   const summaries = (c.tables["condition-summary"] || []).filter(match).sort((a, b) => CORE.indexOf(a.policy) - CORE.indexOf(b.policy));
@@ -2254,6 +2258,7 @@ function setLang(lang) {
   if (activeTrace()) { $("boat-states").dataset.key = ""; $("forecast-chart").dataset.key = ""; afterLoad(); }
   if (state.view === "guide") renderGuide();
   if (coastalView(state.view)) CoastalView.open();
+  if (CoastalView.isReport(state.view)) CoastalView.openReport(state.view);
   if (state.view === "presentation") renderSlide();
   if (state.tour) showTourStep();
   document.title = `${t(`nav.${state.view}`)} · USV·PAC`;
@@ -2289,7 +2294,11 @@ document.addEventListener("click", async (event) => {
   const comparison = event.target.closest("[data-compare-topic]");
   if (comparison) { chooseComparison(comparison.dataset.compareTopic); return; }
   const nav = event.target.closest("button[data-view], a[data-view]");
-  if (nav) view(nav.dataset.view);
+  if (nav && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) {
+    event.preventDefault();
+    if (nav.dataset.view !== state.view) history.pushState(null, "", nav.getAttribute("href") || "#"+nav.dataset.view);
+    view(nav.dataset.view);
+  }
   const lang = event.target.closest("[data-lang]");
   if (lang) setLang(lang.dataset.lang);
   const slow = event.target.closest("[data-slow]");
@@ -2436,7 +2445,7 @@ window.addEventListener("scroll", () => { if (state.tour) placeTour(document.que
 let initialized = false, gatewayOnline = null, lastSample = null;
 let relayConnected = null, engineConnected = null, standalone = false;
 function renderConnections() {
-  CoastalView.setEngine(Boolean(engineConnected), Boolean(state.catalog?.coastal_jobs && (!transport.static || transport.online)), state.catalog?.coastal_campaign, Boolean(state.catalog?.coastal_scenario_dates));
+  CoastalView.setEngine(Boolean(engineConnected), Boolean(state.catalog?.coastal_jobs && (!transport.static || transport.online)), state.catalog ? state.catalog.coastal_all75 ?? null : undefined);
   for (const [service, connected] of [["engine", engineConnected], ["relay", relayConnected]]) {
     const card = $(service + "-card");
     const status = connected == null ? "check" : connected ? "on" : "off";

@@ -130,8 +130,8 @@ def analyze(root, records=None):
     mean_samples = samples
     with np.load(DATA / "environment.npz") as environment:
         calendar = environment["dates"].tolist()
-        if len(days) == 42 and set(days) == set(calendar[1:]):
-            # The frozen design selected 14 dates per ordered wave-height tercile.
+        if set(days) == set(calendar[1:]):
+            # Resample matched dates within each ordered wave-height tercile.
             heights = [environment["waves"][calendar.index(day), :, 0].mean() for day in days]
             strata = np.array_split(np.argsort(heights, kind="stable"), 3)
             mean_samples = np.concatenate(

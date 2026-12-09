@@ -1,0 +1,2 @@
+Mettere in appendice la roba del modello SWAN spiegarlo meglio, e pure la roba della previsione noaa etc.
+formula e spiegazione algoritmo che decide come assengnare le rotte
