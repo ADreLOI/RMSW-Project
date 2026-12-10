@@ -55,6 +55,8 @@
 .ft-sites { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2cqi; }
 .ft-site { margin: 0; }
 .ft-site img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); display: block; }
+/* Rainsford survey area sits on the left of the source image: crop so the water is centred. */
+.ft-site img.ft-site-rainsford { object-position: 0 50%; object-view-box: inset(70px 220px 0 0); }
 .ft-site figcaption { display: flex; flex-direction: column; margin-top: .5cqi; font-size: .88em; }
 .ft-site figcaption span { color: var(--muted-foreground); font-size: .88em; }
 .ft-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2cqi; }
@@ -210,5 +212,5 @@
 .ft-stack-key { flex-direction: column; gap: .4cqi; font-size: .9em; }
 .ft-two { align-items: stretch; }
 .ft-panel .ft-take.small { margin-top: auto; }
-.ft-svg text { font-family: var(--font-sans); font-weight: 400; font-size: 11px; }
+.ft-svg text { font-family: var(--font-sans); font-weight: 400; font-size: 11px; stroke: none; }
 .ft-svg .mean-t { font-weight: 600; }

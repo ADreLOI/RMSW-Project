@@ -2,6 +2,10 @@
 
 Record completed work, actual checks, evidence locations and remaining limits here. Entries describe work done; proposed research changes belong in a separate decision record until implemented and evaluated.
 
+## 10 December 2026 - Final deck: site map crop and chart labels
+
+Slide 4 crops the Rainsford survey image so the survey water, not the island, sits in the centre of the square frame. Slide 6 chart labels no longer inherit the 1.8 px line stroke that made them look bold. Checked both slides in the local dashboard: the labels now have no stroke and the Rainsford frame is centred on the water.
+
 ## 9 December 2026 - Full coastal evaluation calendar
 
 Selected the first complete window under the existing rotating start-time rule on each eligible July–September date. The verified source files give 75 dates out of 92, with 25 in each wave-height tercile. The design tide is −1.985 m NAVD88. Both grids must be rebuilt at that tide and all 1,650 matched missions must be simulated on the new geometry. The separate June pilot is excluded. Checked 42 retained SWAN files against the campaign manifest, solver, terrain, script and daily forcing. Started calculation of the additional 33 fields. The 14 existing coastal regression tests passed. The Windows launcher prepares the grids, verifies spatial wave coverage, resumes verified missions and rebuilds paired contrasts and 300 fixed-route radio evaluations. [Running the extension](esperimento-costiero.md#campagna-su-tutte-le-giornate-idonee)

@@ -259,7 +259,7 @@ const FinalTalk = (() => {
       <p class="ft-take reveal">${esc(L("bg.gap"))}</p>`;
   }
   function setup() {
-    const site = (slug, name, stats) => `<figure class="ft-site"><img src="./coastal-review/survey-${slug}.png" alt="${esc(name)}"><figcaption><b>${esc(name)}</b><span class="mono">${esc(stats)}</span></figcaption></figure>`;
+    const site = (slug, name, stats) => `<figure class="ft-site"><img class="ft-site-${slug}" src="./coastal-review/survey-${slug}.png" alt="${esc(name)}"><figcaption><b>${esc(name)}</b><span class="mono">${esc(stats)}</span></figcaption></figure>`;
     const card = (k, big, small) => `<section class="ft-card ft-kcard"><span class="ft-lab">${esc(L(`setup.${k}.h`))}</span><strong>${big}</strong><span>${small}</span></section>`;
     return `${head("setup")}<div class="ft-setup reveal">
       <div class="ft-sites">${site("rainsford", "Rainsford Island", L("setup.rainsford"))}${site("the-narrows", "The Narrows", L("setup.narrows"))}</div>
