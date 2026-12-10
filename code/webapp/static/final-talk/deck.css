@@ -179,3 +179,36 @@
 .deck.ft-deck .deck-body > .ft-h + * { margin-top: auto; }
 .deck.ft-deck .deck-body > :last-child { margin-bottom: auto; }
 .ft-legend.on-map { position: absolute; z-index: 2; top: .8cqi; right: .8cqi; margin: 0; padding: .3cqi .7cqi; background: rgb(255 255 255 / .88); border-radius: 4px; }
+/* results: tabs, scenario chips and SVG charts */
+.ft-tabs { display: flex; gap: .2cqi; border-bottom: 1px solid var(--border); margin-bottom: .2cqi; }
+.ft-tab { font: inherit; font-size: .86em; padding: .45cqi .9cqi; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted-foreground); cursor: pointer; margin-bottom: -1px; }
+.ft-tab:hover { color: var(--foreground); }
+.ft-tab.active { color: var(--accent-ink); border-bottom-color: var(--accent); font-weight: 600; }
+.ft-chips { display: flex; flex-wrap: wrap; gap: .4cqi; margin: .3cqi 0 .2cqi; }
+.ft-chip { font: inherit; font-size: .76em; padding: .2cqi .8cqi; border: 1px solid var(--border); border-radius: 999px; background: #fff; color: var(--muted-foreground); cursor: pointer; }
+.ft-chip.active { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+.ft-chart { min-height: 15cqi; }
+.ft-chart-wait { color: var(--muted-foreground); font-size: .85em; }
+.ft-svg { width: 100%; height: auto; display: block; max-height: 20cqi; font: 11px var(--font-sans); fill: var(--muted-foreground); }
+.ft-svg .grid { stroke: var(--border); stroke-width: 1; }
+.ft-svg .zero { stroke: var(--foreground); stroke-width: 1; }
+.ft-svg .limit { stroke: var(--danger); stroke-dasharray: 3 3; }
+.ft-svg .limit-t { fill: var(--danger-ink); font-size: 10px; }
+.ft-svg .mean { stroke: var(--policy-S4-T); stroke-dasharray: 5 3; stroke-width: 1.5; }
+.ft-svg .mean-t { fill: var(--policy-S4-T); font-weight: 600; }
+.ft-svg .ax { font-size: 10px; }
+.ft-draw { stroke-dasharray: 2400; stroke-dashoffset: 2400; animation: ft-draw 1.1s var(--ease) forwards; }
+.ft-draw[stroke-dasharray="6 4"] { animation: none; stroke-dashoffset: 0; }
+@keyframes ft-draw { to { stroke-dashoffset: 0; } }
+.ft-pop { transform-box: fill-box; transform-origin: center; animation: ft-pop .5s var(--ease) both; animation-delay: var(--d); }
+@keyframes ft-pop { from { transform: scaleY(0); } }
+.ft-grow-y { transform-box: fill-box; transform-origin: bottom; animation: ft-pop .6s var(--ease) both; }
+.ft-key { display: flex; flex-wrap: wrap; gap: .3cqi 1.4cqi; font-size: .78em; color: var(--muted-foreground); margin-top: .3cqi; }
+.ft-key i { display: inline-block; width: .8em; height: .8em; border-radius: 2px; margin-right: .3em; vertical-align: -1px; }
+.ft-key b { color: var(--foreground); }
+.ft-stack.big { height: 3cqi; margin: .6cqi 0; }
+.ft-stack-key { flex-direction: column; gap: .4cqi; font-size: .9em; }
+.ft-two { align-items: stretch; }
+.ft-panel .ft-take.small { margin-top: auto; }
+.ft-svg text { font-family: var(--font-sans); font-weight: 400; font-size: 11px; }
+.ft-svg .mean-t { font-weight: 600; }

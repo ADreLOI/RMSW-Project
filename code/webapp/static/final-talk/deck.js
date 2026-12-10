@@ -105,7 +105,7 @@ const FinalTalk = (() => {
     }
     paintPasses(t) {
       const c = this.cover.getContext("2d"), m = this.m;
-      if (this.dirty) { c.clearRect(0, 0, this.cover.width, this.cover.height); this.painted = 0; this.dirty = false; }
+      if (this.dirty) { c.clearRect(0, 0, this.cover.width, this.cover.height); this.painted = 0; this.pathAt = 0; this.dirty = false; }
       c.lineCap = "butt";
       c.lineWidth = Math.max(1, data.rowGap * this.k);
       while (this.painted < m.finish.length && m.finish[this.painted][0] <= t) {
@@ -114,6 +114,19 @@ const FinalTalk = (() => {
         c.strokeStyle = boat ? "rgba(22,143,137,.42)" : "rgba(217,98,43,.38)";
         c.beginPath(); c.moveTo(...this.px(a)); c.lineTo(...this.px(b)); c.stroke();
       }
+    }
+    // The route each boat has sailed stays on the map as a thin line.
+    paintPath(i) {
+      const c = this.cover.getContext("2d"), xy = this.m.xy;
+      c.lineWidth = 1.4 * this.dpr; c.lineJoin = "round"; c.lineCap = "round";
+      for (const k of [0, 1]) {
+        if (this.pathAt >= i) break;
+        c.strokeStyle = k ? "rgba(13,110,105,.8)" : "rgba(190,80,30,.8)";
+        c.beginPath(); c.moveTo(...this.px([xy[this.pathAt][2 * k], xy[this.pathAt][2 * k + 1]]));
+        for (let j = this.pathAt + 1; j <= i; j++) c.lineTo(...this.px([xy[j][2 * k], xy[j][2 * k + 1]]));
+        c.stroke();
+      }
+      this.pathAt = Math.max(this.pathAt || 0, i);
     }
     step(dt) {
       if (this.playing && !reduced()) {
@@ -137,8 +150,9 @@ const FinalTalk = (() => {
       const cell = data.step * this.k;
       g.drawImage(mapImage, this.ox - cell / 2, this.oy - cell / 2, data.cols * cell, data.rows * cell);
       this.paintPasses(t);
-      g.drawImage(this.cover, 0, 0);
       const now = this.at(t);
+      this.paintPath(now.i);
+      g.drawImage(this.cover, 0, 0);
       // wakes: the last few recorded minutes of each boat
       const step = data.step_s, from = Math.max(0, now.i - Math.round(this.opts.trail / step));
       for (const k of [0, 1]) {
@@ -272,63 +286,190 @@ const FinalTalk = (() => {
       </div>
     </div>`;
   }
+  /* ---------- results: charts from the campaign table (coastal-review/primary.json) ---------- */
+  let rows = null, rowsPending = null;
+  function loadRows() {
+    rowsPending ??= fetch("./coastal-review/primary.json").then((r) => { if (!r.ok) throw Error(r.status); return r.json(); })
+      .then((d) => (rows = d.campaigns["coastal-all75"]))
+      .catch((e) => { rowsPending = null; throw e; });
+    return rowsPending;
+  }
+  const SCEN = [["the-narrows", "2.4", "The Narrows · 2.4 GHz"], ["the-narrows", "5", "The Narrows · 5 GHz"], ["rainsford", "2.4", "Rainsford · 2.4 GHz"], ["rainsford", "5", "Rainsford · 5 GHz"]];
+  const pick = (site, prof, pol) => rows.rows.filter((r) => r.site === site && r.policy === pol && (r.profile === prof || (pol === "S1" && r.profile === "independent")));
+  const done = (r) => r.full != null && r.full <= r.limit;
+
+  // Tabs: one group of buttons switches the visible pane; state survives re-rendering of the chart.
+  const tabState = {};
+  function tabs(group, items, chosen = items[0][0]) {
+    tabState[group] ??= chosen;
+    return `<div class="ft-tabs" role="tablist">${items.map(([k, label]) => `<button role="tab" class="ft-tab${tabState[group] === k ? " active" : ""}" data-ft-tab="${group}" data-ft-key="${k}" aria-selected="${tabState[group] === k}">${esc(label)}</button>`).join("")}</div>`;
+  }
+  const chartBox = (id) => `<div class="ft-chart" data-ft-chart="${id}"><p class="ft-chart-wait">…</p></div>`;
+
+  // Share of the 75 dates with full coverage by elapsed time (one step per date).
+  function curveChart(site, prof, policies) {
+    const W = 520, H = 250, l = 44, r = 14, t = 14, b = 34;
+    const all = rows.rows.filter((q) => q.site === site && done(q)).map((q) => q.full);
+    const minH = Math.max(0, Math.floor(Math.min(...all) / 1800) / 2 - 0.5), maxH = site === "rainsford" ? Math.ceil(Math.max(...all) / 1800) / 2 : 7.5;
+    const x = (s) => l + ((Math.min(Math.max(s, minH * 3600), maxH * 3600) - minH * 3600) / ((maxH - minH) * 3600)) * (W - l - r), y = (f) => t + (1 - f) * (H - t - b);
+    let g = "";
+    for (let h = minH; h <= maxH + 1e-9; h += 0.5) g += `<line x1="${x(h * 3600)}" x2="${x(h * 3600)}" y1="${t}" y2="${H - b}" class="grid"/><text x="${x(h * 3600)}" y="${H - b + 16}" text-anchor="middle">${hm(h * 3600)}</text>`;
+    for (const f of [0, .25, .5, .75, 1]) g += `<line x1="${l}" x2="${W - r}" y1="${y(f)}" y2="${y(f)}" class="grid"/><text x="${l - 6}" y="${y(f) + 4}" text-anchor="end">${f * 100}%</text>`;
+    if (site !== "rainsford") g += `<line x1="${x(27000)}" x2="${x(27000)}" y1="${t}" y2="${H - b}" class="limit"/><text x="${x(27000) - 4}" y="${H - b - 6}" text-anchor="end" class="limit-t">450 min</text>`;
+    const legend = [];
+    policies.forEach((p, i) => {
+      const ts = pick(site, prof, p).filter(done).map((r) => r.full).sort((a, c) => a - c);
+      let d = `M${x(minH * 3600)},${y(0)}`;
+      ts.forEach((s, k) => { d += `H${x(s)}V${y((k + 1) / 75)}`; });
+      d += `H${x(maxH * 3600)}`;
+      g += `<path d="${d}" fill="none" stroke="${COLOR[p]}" stroke-width="${p === "S4-T" ? 3 : p === "S2" ? 4.5 : 2}" stroke-opacity="${p === "S2" ? 0.5 : 1}" ${p === "S4-P" ? 'stroke-dasharray="6 4"' : ""} class="ft-draw"/>`;
+      legend.push(`<span><i style="background:${COLOR[p]}"></i>${p} <b class="mono">${ts.length}/75</b></span>`);
+    });
+    return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.curve"))}">${g}</svg><div class="ft-key">${legend.join("")}</div>`;
+  }
+  // Per-date difference in time to full coverage, S4-T minus S2, on dates both completed.
+  function pairedChart(site, prof) {
+    const a = pick(site, prof, "S4-T"), c = pick(site, prof, "S2");
+    const byDate = new Map(c.map((r) => [r.date, r]));
+    const diff = a.filter((r) => done(r) && byDate.has(r.date) && done(byDate.get(r.date))).map((r) => (r.full - byDate.get(r.date).full) / 60).sort((p, q) => p - q);
+    if (!diff.length) return `<p class="ft-chart-wait">—</p>`;
+    const W = 520, H = 250, l = 44, r = 14, t = 14, b = 34;
+    const lo = Math.min(-40, Math.floor(Math.min(...diff) / 20) * 20), hi = Math.max(20, Math.ceil(Math.max(...diff) / 20) * 20);
+    const x = (i) => l + ((i + 0.5) / diff.length) * (W - l - r), y = (v) => t + ((hi - v) / (hi - lo)) * (H - t - b);
+    let g = "";
+    for (let v = lo; v <= hi; v += 10) if (v % 20 === 0) g += `<line x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? "zero" : "grid"}"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${v > 0 ? "+" : ""}${v}</text>`;
+    diff.forEach((v, i) => { g += `<rect x="${x(i) - 2.4}" width="4.8" y="${Math.min(y(0), y(v))}" height="${Math.max(1.2, Math.abs(y(v) - y(0)))}" fill="${v < 0 ? COLOR["S4-T"] : v > 0 ? COLOR.S2 : "#94a3b8"}" class="ft-pop" style="--d:${i * 8}ms"/>`; });
+    const mean = diff.reduce((s, v) => s + v, 0) / diff.length;
+    g += `<line x1="${l}" x2="${W - r}" y1="${y(mean)}" y2="${y(mean)}" class="mean"/><text x="${l + 6}" y="${y(mean) + 14}" class="mean-t">${esc(L("ch.mean"))} ${num(mean, 2)} min</text>`;
+    const less = diff.filter((v) => v < 0).length, tie = diff.filter((v) => v === 0).length, more = diff.length - less - tie;
+    return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.paired"))}">${g}<text x="${l}" y="${H - 12}" class="ax">${esc(L("ch.dates", { n: diff.length }))}</text><text x="${W - r}" y="${H - 12}" text-anchor="end" class="ax">min</text></svg>
+      <div class="ft-key"><span><i style="background:${COLOR["S4-T"]}"></i>${esc(L("ch.faster"))} <b class="mono">${less}</b></span><span><i style="background:#94a3b8"></i>${esc(L("ch.tie"))} <b class="mono">${tie}</b></span><span><i style="background:${COLOR.S2}"></i>${esc(L("ch.slower"))} <b class="mono">${more}</b></span></div>`;
+  }
+  // Warning notice: matched lead times of both predictors on the fixed routes.
+  function leadChart(site, prof) {
+    const refs = rows.references.filter((r) => r.site === site && r.profile === prof);
+    const W = 520, H = 220, l = 44, r = 14, t = 14, b = 34, bins = [1, 2, 3, 4, 5];
+    const count = (k) => bins.map((s) => refs.reduce((n, ref) => n + (ref.scores[k]?.lead_s || []).filter((v) => Math.round(v) === s).length, 0));
+    const m = count("motion"), p = count("persistence"), max = Math.max(1, ...m, ...p);
+    const bw = (W - l - r) / bins.length, y = (v) => t + (1 - v / max) * (H - t - b);
+    let g = "";
+    for (const f of [0, .5, 1]) g += `<line x1="${l}" x2="${W - r}" y1="${y(max * f)}" y2="${y(max * f)}" class="grid"/><text x="${l - 6}" y="${y(max * f) + 4}" text-anchor="end">${Math.round(max * f)}</text>`;
+    bins.forEach((s, i) => {
+      const x0 = l + i * bw;
+      g += `<rect x="${x0 + bw * .14}" width="${bw * .34}" y="${y(p[i])}" height="${H - b - y(p[i])}" fill="${COLOR["S4-P"]}" class="ft-grow-y"/><rect x="${x0 + bw * .52}" width="${bw * .34}" y="${y(m[i])}" height="${H - b - y(m[i])}" fill="${COLOR["S4-T"]}" class="ft-grow-y"/><text x="${x0 + bw / 2}" y="${H - b + 16}" text-anchor="middle">${s} s</text>`;
+    });
+    return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.lead"))}">${g}</svg><div class="ft-key"><span><i style="background:${COLOR["S4-P"]}"></i>S4-P</span><span><i style="background:${COLOR["S4-T"]}"></i>S4-T</span><span>${esc(L("ch.leadKey"))}</span></div>`;
+  }
+  // Peak bytes of waiting line identifiers (largest over 75 dates).
+  function memoryChart(site, prof) {
+    const pols = ["S2", "S3", "S4-P", "S4-T", "S5"];
+    const peak = pols.map((p) => Math.max(...pick(site, prof, p).map((r) => r.peakBytes || 0)));
+    const max = Math.max(...peak);
+    return `<div class="ft-wh">${pols.map((p, i) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(peak[i], max * 1.05, COLOR[p], `${peak[i]} B`)}<span></span></div>`).join("")}</div>`;
+  }
+
   function results1() {
-    const rq1 = [["2.4 GHz", { S2: 58, "S4-P": 58, "S4-T": 73 }], ["5 GHz", { S2: 70, "S4-P": 71, "S4-T": 75 }]];
+    const scen = (g) => `<div class="ft-chips">${SCEN.slice(0, 3).map(([s, p, label], i) => `<button class="ft-chip${(tabState[g] ?? 0) === i ? " active" : ""}" data-ft-scen="${g}" data-ft-i="${i}">${esc(label)}</button>`).join("")}</div>`;
     return `${head("r1")}<div class="ft-two reveal">
       <section class="ft-panel">
         <p class="ft-rq">${esc(L("r1.rq1"))}</p>
-        <div class="ft-heroes two">
-          <div><strong>58 → 73</strong><span>${esc(L("r1.h1"))}</span></div>
-          <div><strong>−8.6<small> min</small></strong><span>${esc(L("r1.h2"))}</span></div>
-        </div>
-        ${rq1.map(([band, v]) => `<div class="ft-group"><span class="mono ft-gl">The Narrows · ${band}</span>${["S2", "S4-P", "S4-T"].map((p) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(v[p], 75, COLOR[p], `${v[p]}/75`)}</div>`).join("")}</div>`).join("")}
-        <p class="ft-foot">${esc(L("r1.rainsford"))}</p>
+        ${tabs("r1", [["curve", L("tab.curve")], ["paired", L("tab.paired")], ["numbers", L("tab.numbers")]])}
+        ${scen("r1s")}
+        ${chartBox("r1")}
         <p class="ft-take small">${esc(L("r1.take1"))}</p>
       </section>
       <section class="ft-panel">
         <p class="ft-rq">${esc(L("r1.rq3"))}</p>
-        <div class="slide-chips ft-chips" role="group">${WARN.map((w, i) => `<button class="button secondary small${i === 2 ? " active" : ""}" data-ft-warn="${i}" aria-pressed="${i === 2}">${esc(w.label)}</button>`).join("")}</div>
-        <div data-ft-warnbox>${warnBox(2)}</div>
+        ${tabs("r3", [["rates", L("tab.rates")], ["lead", L("tab.lead")]])}
+        <div class="ft-chips">${WARN.map((w, i) => `<button class="ft-chip${(tabState.r3s ?? 2) === i ? " active" : ""}" data-ft-scen="r3s" data-ft-i="${i}">${esc(w.label)}</button>`).join("")}</div>
+        ${chartBox("r3")}
         <p class="ft-take small">${esc(L("r1.take3"))}</p>
       </section>
     </div>`;
   }
   const WARN = [
-    { label: "Rainsford · 2.4", T: [420, 1108, 286, 706, 2.51], P: [47, 1108, 12, 59, 1.23] },
-    { label: "Rainsford · 5", T: [352, 601, 273, 625, 2.88], P: [14, 601, 8, 22, 1.0] },
-    { label: "The Narrows · 2.4", T: [469, 1088, 178, 647, 2.05], P: [56, 1088, 10, 66, 1.16] },
-    { label: "The Narrows · 5", T: [266, 637, 131, 397, 2.21], P: [32, 637, 6, 38, 1.0] },
+    { label: "Rainsford · 2.4", site: "rainsford", prof: "2.4", T: [420, 1108, 286, 706, 2.51], P: [47, 1108, 12, 59, 1.23] },
+    { label: "Rainsford · 5", site: "rainsford", prof: "5", T: [352, 601, 273, 625, 2.88], P: [14, 601, 8, 22, 1.0] },
+    { label: "The Narrows · 2.4", site: "the-narrows", prof: "2.4", T: [469, 1088, 178, 647, 2.05], P: [56, 1088, 10, 66, 1.16] },
+    { label: "The Narrows · 5", site: "the-narrows", prof: "5", T: [266, 637, 131, 397, 2.21], P: [32, 637, 6, 38, 1.0] },
   ];
   function warnBox(i) {
     const w = WARN[i];
     const row = (p, [hit, out, fal, iss, lead]) => `<div class="ft-wrow"><span class="ft-code mono" style="color:${COLOR[p]}">${p}</span>
-      <div>${bar(hit, out, COLOR[p], `${num((100 * hit) / out, 0)}%`)}</div>
-      <div>${bar(fal, iss, "#b45309", `${num((100 * fal) / iss, 0)}%`)}</div>
+      <div>${bar(hit, out, COLOR[p], `${num((100 * hit) / out, 0)}%`)}<small class="mono">${num(hit)}/${num(out)}</small></div>
+      <div>${bar(fal, iss, "#b45309", `${num((100 * fal) / iss, 0)}%`)}<small class="mono">${num(fal)}/${num(iss)}</small></div>
       <div class="ft-lead mono">${num(lead, 1)} s</div></div>`;
     return `<div class="ft-wtable"><div class="ft-whead mono"><span></span><span>${esc(L("r1.detected"))}</span><span>${esc(L("r1.false"))}</span><span>${esc(L("r1.lead"))}</span></div>${row("S4-P", w.P)}${row("S4-T", w.T)}</div>`;
   }
+  function rq1Numbers(i) {
+    const [site, prof] = SCEN[i];
+    const n = (p) => pick(site, prof, p).filter(done).length;
+    const empty = (p) => pick(site, prof, p).filter((r) => r.no_pass_offline > 0).length;
+    return `<div class="ft-heroes two"><div><strong>${n("S2")} → ${n("S4-T")}</strong><span>${esc(L("r1.h1b"))}</span></div><div><strong>${empty("S2")} → ${empty("S4-T")}</strong><span>${esc(L("r1.h3"))}</span></div></div>
+      ${["S2", "S4-P", "S4-T"].map((p) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(n(p), 75, COLOR[p], `${n(p)}/75`)}</div>`).join("")}`;
+  }
   function results2() {
     const pairs = [["complete", "75/75", "73/75"], ["time", "", "+15 min"], ["energy", "", "+1.3 kWh"], ["queue", "532 B", "280 B"]];
-    const wh = [["S1", 895.8, 0], ["S2", 715.7, 58], ["S3", 676.5, 75], ["S4-P", 716.2, 58], ["S4-T", 703.2, 73], ["S5", 804.7, 75, "802–807"]];
-    const parts = [["prop", 30.39, "#334155"], ["sonar", 0.617, "#0e7490"], ["comm", 0.114, "#2670df"]];
-    const total = 31.12;
     return `${head("r2")}<div class="ft-two reveal">
       <section class="ft-panel">
         <p class="ft-rq">${esc(L("r2.rq2"))}</p>
-        <table class="ft-vs"><thead><tr><th></th><th style="--c:${COLOR.S3}">S3</th><th style="--c:${COLOR["S4-T"]}">S4-T</th></tr></thead>
-        <tbody>${pairs.map(([k, a, b]) => `<tr><th scope="row">${esc(L("r2." + k))}</th><td class="mono">${a ? esc(a) : `<span class="ft-ref0">${esc(L("r2.ref"))}</span>`}</td><td class="mono">${esc(b)}</td></tr>`).join("")}</tbody></table>
-        <p class="ft-foot">${esc(L("r2.note"))}</p>
+        ${tabs("r2", [["curve", L("tab.curve")], ["table", L("tab.table")], ["memory", L("tab.memory")]])}
+        ${chartBox("r2")}
+        <div hidden data-ft-table><table class="ft-vs"><thead><tr><th></th><th style="--c:${COLOR.S3}">S3</th><th style="--c:${COLOR["S4-T"]}">S4-T</th></tr></thead>
+        <tbody>${pairs.map(([k, a, b]) => `<tr><th scope="row">${esc(L("r2." + k))}</th><td class="mono">${a ? esc(a) : `<span class="ft-ref0">${esc(L("r2.ref"))}</span>`}</td><td class="mono">${esc(b)}</td></tr>`).join("")}</tbody></table><p class="ft-foot">${esc(L("r2.note"))}</p></div>
         <p class="ft-take small">${esc(L("r2.take2"))}</p>
       </section>
       <section class="ft-panel">
         <p class="ft-rq">${esc(L("r2.energyTitle"))}</p>
-        <div class="ft-wh">${wh.map(([p, v, c, label]) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(v, 900, COLOR[p], label || num(v, 0))}<span class="ft-done mono">${c}/75</span></div>`).join("")}</div>
-        <p class="ft-sub">${esc(L("r2.split"))}</p>
-        <div class="ft-stack">${parts.map(([k, v, c]) => `<i style="flex:${Math.max(v / total, 0.012)};background:${c}" title="${esc(L("r2.part." + k))}"></i>`).join("")}</div>
-        <div class="ft-stack-key">${parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${esc(L("r2.part." + k))} <b class="mono">${num((100 * v) / total, v < 0.2 ? 1 : 0)}%</b></span>`).join("")}</div>
+        ${tabs("e", [["wh", L("tab.wh")], ["split", L("tab.split")]])}
+        ${chartBox("e")}
         <p class="ft-take small">${esc(L("r2.takeE"))}</p>
       </section>
     </div>`;
+  }
+  function energyPane(which) {
+    if (which === "split") {
+      const parts = [["prop", 30.39, "#334155"], ["sonar", 0.617, "#0e7490"], ["comm", 0.114, "#2670df"]], total = 31.12;
+      return `<p class="ft-sub">${esc(L("r2.split"))}</p><div class="ft-stack big">${parts.map(([k, v, c]) => `<i style="flex:${Math.max(v / total, 0.012)};background:${c}" title="${esc(L("r2.part." + k))}"></i>`).join("")}</div>
+        <div class="ft-stack-key">${parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${esc(L("r2.part." + k))} <b class="mono">${num(v, 2)} kWh · ${num((100 * v) / total, v < 0.2 ? 1 : 0)}%</b></span>`).join("")}</div>`;
+    }
+    const wh = [["S1", 895.8, 0], ["S2", 715.7, 58], ["S3", 676.5, 75], ["S4-P", 716.2, 58], ["S4-T", 703.2, 73], ["S5", 804.7, 75, "802–807"]];
+    return `<div class="ft-wh">${wh.map(([p, v, c, label]) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(v, 900, COLOR[p], label || num(v, 0))}<span class="ft-done mono">${c}/75</span></div>`).join("")}</div><p class="ft-foot">${esc(L("r2.whKey"))}</p>`;
+  }
+  function fillCharts(root) {
+    const put = (id, html) => { const el = root.querySelector(`[data-ft-chart="${id}"]`); if (el) el.innerHTML = html; };
+    const r1 = root.querySelector('[data-ft-chart="r1"]');
+    if (r1) {
+      const [site, prof] = SCEN[tabState.r1s ?? 0], mode = tabState.r1;
+      put("r1", mode === "curve" ? curveChart(site, prof, ["S2", "S4-P", "S4-T"]) : mode === "paired" ? pairedChart(site, prof) : rq1Numbers(tabState.r1s ?? 0));
+    }
+    if (root.querySelector('[data-ft-chart="r3"]')) {
+      const w = WARN[tabState.r3s ?? 2];
+      put("r3", tabState.r3 === "lead" ? leadChart(w.site, w.prof) : warnBox(tabState.r3s ?? 2));
+    }
+    if (root.querySelector('[data-ft-chart="r2"]')) {
+      const table = root.querySelector("[data-ft-table]"), mode = tabState.r2;
+      table.hidden = mode !== "table";
+      root.querySelector('[data-ft-chart="r2"]').hidden = mode === "table";
+      if (mode === "curve") put("r2", curveChart("the-narrows", "2.4", ["S2", "S3", "S4-T", "S5"]));
+      if (mode === "memory") put("r2", `<p class="ft-sub">${esc(L("r2.memKey"))}</p>` + memoryChart("the-narrows", "2.4"));
+    }
+    if (root.querySelector('[data-ft-chart="e"]')) put("e", energyPane(tabState.e));
+  }
+  function wireResults(root) {
+    root.querySelectorAll("[data-ft-tab]").forEach((b) => b.addEventListener("click", () => {
+      tabState[b.dataset.ftTab] = b.dataset.ftKey;
+      root.querySelectorAll(`[data-ft-tab="${b.dataset.ftTab}"]`).forEach((x) => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-selected", String(on)); });
+      fillCharts(root);
+    }));
+    root.querySelectorAll("[data-ft-scen]").forEach((b) => b.addEventListener("click", () => {
+      tabState[b.dataset.ftScen] = +b.dataset.ftI;
+      root.querySelectorAll(`[data-ft-scen="${b.dataset.ftScen}"]`).forEach((x) => x.classList.toggle("active", x === b));
+      fillCharts(root);
+    }));
+    const e = root.querySelector('[data-ft-chart="e"]');
+    if (e) e.innerHTML = energyPane(tabState.e);
+    loadRows().then(() => fillCharts(root)).catch(() => root.querySelectorAll(".ft-chart-wait").forEach((p) => { p.textContent = L("ch.missing"); }));
   }
   function conclusions() {
     return `${head("concl")}<ol class="ft-concl reveal">${[1, 2, 3, 4].map((n) => `<li><span class="ft-n mono">${n}</span><div><b>${esc(L(`concl.${n}.h`))}</b><p>${esc(L(`concl.${n}.b`))}</p></div></li>`).join("")}</ol>`;
@@ -378,10 +519,7 @@ const FinalTalk = (() => {
       }).catch(() => wants.forEach((c) => { c.closest(".ft-map").querySelector(".ft-map-empty").hidden = false; }));
     }
     if (key === "strategies") wireStrategies(root);
-    if (key === "results1") root.querySelectorAll("[data-ft-warn]").forEach((b) => b.addEventListener("click", () => {
-      root.querySelectorAll("[data-ft-warn]").forEach((x) => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-pressed", String(on)); });
-      root.querySelector("[data-ft-warnbox]").innerHTML = warnBox(+b.dataset.ftWarn);
-    }));
+    if (key === "results1" || key === "results2") wireResults(root);
   }
   function syncPlay(root) {
     const b = root.querySelector("[data-ft-play]");
