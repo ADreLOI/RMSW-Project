@@ -1413,12 +1413,15 @@ const SCHEDULE = [
   { id: "final", from: "2026-11-26", to: null, lead: "both", status: "todo", deck: "final", versionDate: "2026-10-27" },
   { from: "2026-11-26", to: "2026-11-26", deck: "seminar" },
   { from: "2026-12-04", to: "2026-12-04", deck: "december" },
+  { from: "2026-12-11", to: "2026-12-11", deck: "tutor-final" },
   { from: "2026-12-11", to: "2026-12-11", deck: "rehearsal" },
   { from: "2026-12-15", to: "2026-12-15", deck: "final-seminar" },
 ];
 const finalTalk = { section: "talk.section.", slides: ["cover", "problem", "background", "rules", "field", "surveys", "alerts", "conclusions"] };
 const presentationPanels = ["surveys","alerts","opening","maps","environment","channel","design","sources","overview","rqone","rqtwo","rqthree","questions","followup","duration","queue","revision","memory","cost","closing","batterydecision","allocation"];
 const DECKS = {
+  // Final presentation (final-talk/deck.js): replayed coastal missions and the final report's results.
+  "tutor-final": { section: "ft.section.", slides: FinalTalk.slides },
   rehearsal: finalTalk,
   "final-seminar": finalTalk,
   december: { section: "dec.section.", slides: ["opening","maps","overview","rqone","rqtwo","rqthree","questions","batterydecision","allocation","channel"] },
@@ -2158,7 +2161,7 @@ function finalTalkSlide(key) {
 function renderSlide() {
   renderDeckPicker();
   const empty = !deckSlides().length;
-  const showSlides = !empty && (state.deck === "december" || DECKS[state.deck] === finalTalk || Boolean(state.catalog));
+  const showSlides = !empty && (state.deck === "december" || state.deck === "tutor-final" || DECKS[state.deck] === finalTalk || Boolean(state.catalog));
   const notice = $("deck-empty");
   notice.hidden = showSlides;
   notice.textContent = t(empty ? "pres.empty" : "pres.waitForData");
@@ -2184,6 +2187,7 @@ function renderSlide() {
   $("deck-section").textContent = t(`${deck.section}${key}`);
   $("deck-progress").style.width = `${(100 * (state.slide + 1)) / SLIDES.length}%`;
   const slidesForDeck = {
+    "tutor-final": () => FinalTalk.render(key, SCHEDULE.find((e) => e.deck === state.deck)),
     rehearsal: () => finalTalkSlide(key),
     "final-seminar": () => finalTalkSlide(key),
     december: () => decemberSlide(key),
@@ -2191,7 +2195,11 @@ function renderSlide() {
     final: () => body(),
     checkpoint: () => checkpointSlide(key, completed),
   };
+  const finalDeck = state.deck === "tutor-final";
+  $("deck").classList.toggle("ft-deck", finalDeck);
+  $("slide-content").classList.toggle("ft-full", finalDeck && (key === "cover" || key === "questions"));
   $("slide-content").innerHTML = slidesForDeck[state.deck]();
+  if (finalDeck) FinalTalk.mount($("slide-content"), key);
   $("slide-content").querySelectorAll("[data-seminar-chart]").forEach(loadSeminarFigure);
   $("slide-content").querySelectorAll("[data-seminar-mission]").forEach(loadSeminarMission);
   $("slide-content").querySelectorAll(".reveal").forEach((e, i) => e.style.setProperty("--i", i));
