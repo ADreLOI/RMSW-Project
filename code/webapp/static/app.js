@@ -1448,9 +1448,11 @@ function chooseDeck(deck) {
   history.replaceState(null, "", url);
   renderSlide();
 }
+// Only the final presentation is offered in the picker; older decks stay reachable through ?deck=<id>.
+const PICKER_DECKS = new Set(["tutor-final"]);
 function renderDeckPicker() {
   const today = isoToday();
-  $("deck-picker").innerHTML = deckEvents().map((e) => {
+  $("deck-picker").innerHTML = deckEvents().filter((e) => PICKER_DECKS.has(e.deck) || e.deck === state.deck).map((e) => {
     const when = e.to == null ? (e.from <= today ? "draft" : "upcoming") : e.to < today ? "past" : e.from <= today ? "today" : "upcoming";
     const date = dayLabel(e.versionDate || e.from);
     const badge = e.deck === "seminar" ? t("seminar.badge") : (e.deck === "final" || DECKS[e.deck] === finalTalk) ? t("pres.when.draft") : t(`pres.when.${when}`);

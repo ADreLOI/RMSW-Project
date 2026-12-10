@@ -4,7 +4,7 @@ Record completed work, actual checks, evidence locations and remaining limits he
 
 ## 10 December 2026 - Final deck: site map crop and chart labels
 
-Slide 4 crops the Rainsford survey image so the survey water, not the island, sits in the centre of the square frame. Slide 6 chart labels no longer inherit the 1.8 px line stroke that made them look bold. Checked both slides in the local dashboard: the labels now have no stroke and the Rainsford frame is centred on the water.
+Slide 4 crops the Rainsford survey image so the survey water, not the island, sits in the centre of the square frame. Slide 6 chart labels no longer inherit the 1.8 px line stroke that made them look bold. Checked both slides in the local dashboard: the labels now have no stroke and the Rainsford frame is centred on the water. The presentation picker now lists only the final presentation. Older decks are hidden, not deleted, and still open through `?deck=<id>`. Checked in the local dashboard: one entry, no console errors.
 
 ## 9 December 2026 - Full coastal evaluation calendar
 
