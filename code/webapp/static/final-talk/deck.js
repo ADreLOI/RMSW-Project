@@ -715,6 +715,7 @@ const FinalTalk = (() => {
         const scene = addScene(new Scene(canvas, policy, { ...fit, autoplay: false, loop: false, onTick: id === "policy" || id === "problem" ? hud(h, id === "policy") : null }));
         scene.seek(t); scene.draw();
       }
+      if (key === "strategies") body.querySelectorAll("[data-ft-policy]").forEach((b) => b.classList.toggle("active", b.dataset.ftPolicy === "S4-T"));
       if (key === "strategies") for (const p of POLICIES) { const o = body.querySelector(`[data-ft-outcome="${p}"]`); if (o) o.innerHTML = outcome(p); }
       if (key === "results1" || key === "results2") {
         const e = body.querySelector('[data-ft-chart="e"]');

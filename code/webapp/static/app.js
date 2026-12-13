@@ -2442,21 +2442,26 @@ async function prepareDeckPrint() {
   await new Promise((r) => setTimeout(r, 700));
   root.dataset.deckPrint = "ready";
 }
-$("deck-pdf").addEventListener("click", async () => {
-  const button = $("deck-pdf");
-  button.disabled = true;
-  try {
-    await prepareDeckPrint();
-    window.print();
-  } catch (error) {
-    delete document.documentElement.dataset.deckPrint;
-    toast(String(error), true);
-  } finally {
-    button.disabled = false;
-  }
+$("deck-pdf").addEventListener("click", () => {
+  // The PDF is built ahead of time by code/webapp/scripts/export_final_deck_pdf.py (one screenshot
+  // per slide), so the download looks exactly like the slides on screen in every browser.
+  const lang = document.documentElement.lang === "it" ? "it" : "en";
+  const link = Object.assign(document.createElement("a"), { href: `final-talk/II2202-final-presentation-${lang}.pdf`, download: `II2202-final-presentation-${lang}.pdf` });
+  document.body.append(link);
+  link.click();
+  link.remove();
 });
 // ?print=tutor-final lays the sheets out on load, for a headless browser's print-to-PDF.
-if (new URLSearchParams(location.search).get("print") === "tutor-final") prepareDeckPrint().catch((e) => console.error(e));
+if (new URLSearchParams(location.search).get("print") === "tutor-final") {
+  // Export hook for scripts/export_final_deck_pdf: ?print=tutor-final&sheet=N pins one sheet to the
+  // top-left corner of the window so a 1152 × 648 screenshot captures exactly that slide.
+  const sheet = Number(new URLSearchParams(location.search).get("sheet"));
+  prepareDeckPrint().then(() => {
+    if (!sheet) return;
+    document.querySelectorAll("#deck-print .ft-sheet").forEach((el, i) => { el.style.display = i === sheet - 1 ? "" : "none"; });
+    Object.assign($("deck-print").style, { position: "fixed", left: "0", top: "0", zIndex: "99999", background: "#fff" });
+  }).catch((e) => console.error(e));
+}
 addEventListener("afterprint", () => {
   if (!document.documentElement.dataset.deckPrint) return;
   delete document.documentElement.dataset.deckPrint;
