@@ -2381,8 +2381,11 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && state.presentationFocus) exitPresentationFocus();
   if (state.view === "presentation" && deckSlides().length && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
     event.preventDefault();
-    state.slide = Math.min(deckSlides().length - 1, Math.max(0, state.slide + (event.key === "ArrowRight" ? 1 : -1)));
+    const dir = event.key === "ArrowRight" ? 1 : -1;
+    if (state.deck === "tutor-final" && FinalTalk.stepPolicy($("slide-content"), dir)) return;
+    state.slide = Math.min(deckSlides().length - 1, Math.max(0, state.slide + dir));
     renderSlide();
+    if (dir < 0 && state.deck === "tutor-final") FinalTalk.lastPolicy($("slide-content"));
   }
 });
 function setupChanged() {

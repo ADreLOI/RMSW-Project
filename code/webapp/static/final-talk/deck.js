@@ -161,7 +161,7 @@ const FinalTalk = (() => {
         else if ((this.hold += dt) >= CUT_HOLD) {
           this.hold = 0;
           if (this.clip + 1 < clips.length) { this.seek(clips[++this.clip][0]); this.clipT0 = performance.now(); this.slot = null; }
-          else { this.playing = false; this.opts.onEnd?.(this); }
+          else { this.clip = 0; this.seek(clips[0][0]); this.clipT0 = performance.now(); this.slot = null; }
         }
       } else if (this.playing && !reduced()) {
         this.t += dt * this.opts.speed;
@@ -398,9 +398,9 @@ const FinalTalk = (() => {
   function strategies() {
     return `${head("pol")}<div class="ft-sim reveal">
       <div>${mapBox("policy", "", `<p class="ft-note" data-ft-note aria-live="polite" hidden></p><span class="ft-legend on-map"><i style="background:${BOAT[0]}"></i>USV 1 <i style="background:${BOAT[1]}"></i>USV 2 <i class="dash ok"></i>${esc(L("pol.contact"))} <i class="dash lost"></i>${esc(L("pol.lost"))} <i class="ring"></i>${esc(L("pol.warning"))}</span>`)}
-        <div class="ft-controls"><button class="button primary small" data-ft-play>${esc(L("pol.pause"))}</button><button class="button secondary small" data-ft-restart>${esc(L("pol.restart"))}</button>${[180, 360, 720].map((v) => `<button class="button secondary small${v === 360 ? " active" : ""}" data-ft-speed="${v}" aria-pressed="${v === 360}">${v}×</button>`).join("")}</div>
+        <div class="ft-controls"><button class="button primary small" data-ft-play>${esc(L("pol.pause"))}</button></div>
       </div>
-      <div class="ft-policies" role="group" aria-label="${esc(L("pol.group"))}">${POLICIES.map((p) => `<button class="ft-policy${p === "S4-T" ? " active" : ""}" data-ft-policy="${p}" aria-pressed="${p === "S4-T"}" style="--c:${COLOR[p]}">
+      <div class="ft-policies" role="group" aria-label="${esc(L("pol.group"))}">${POLICIES.map((p) => `<button class="ft-policy${p === "S1" ? " active" : ""}" data-ft-policy="${p}" aria-pressed="${p === "S1"}" style="--c:${COLOR[p]}">
           <span class="ft-code mono">${p}</span>
           <span class="ft-pbody"><span class="ft-pname"><b>${esc(L(`pol.${p}.name`))}</b>${POLICY_REF[p].map((r) => REF[r]).join("")}</span><small>${esc(L(`pol.${p}.rule`))}</small></span>
           <span class="ft-outcome mono" data-ft-outcome="${p}"></span>
@@ -663,7 +663,8 @@ const FinalTalk = (() => {
           else if (id === "questions") addScene(new Scene(canvas, "S4-T", { speed: 520, fit: "cover", trail: 420, boatScale: 1.15, still: 15000 }));
           else if (id === "problem") addScene(new Scene(canvas, "S2", { speed: 420, trail: 300, onTick: hud(h, false), still: 7900 }));
           else if (id === "policy") {
-            policyScene = addScene(new Scene(canvas, "S4-T", { speed: 360, loop: false, trail: 300, clips: CLIPS, note: root.querySelector("[data-ft-note]"), onTick: hud(h, true), onEnd: () => syncPlay(root) }));
+            const chosen = root.querySelector("[data-ft-policy].active")?.dataset.ftPolicy || "S1";
+            policyScene = addScene(new Scene(canvas, chosen, { speed: 360, loop: false, trail: 300, clips: CLIPS, note: root.querySelector("[data-ft-note]"), onTick: hud(h, true), onEnd: () => syncPlay(root) }));
             for (const p of POLICIES) { const o = root.querySelector(`[data-ft-outcome="${p}"]`); if (o) o.innerHTML = outcome(p); }
           }
         }
@@ -679,7 +680,7 @@ const FinalTalk = (() => {
   function wireStrategies(root) {
     root.querySelectorAll("[data-ft-policy]").forEach((b) => b.addEventListener("click", () => {
       root.querySelectorAll("[data-ft-policy]").forEach((x) => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-pressed", String(on)); });
-      if (!policyScene) return;
+      if (!policyScene?.canvas.isConnected) return;
       policyScene.setPolicy(b.dataset.ftPolicy);
       policyScene.playing = true; syncPlay(root);
     }));
@@ -725,8 +726,26 @@ const FinalTalk = (() => {
     Object.assign(tabState, saved);
   }
 
+  // Arrow keys on the strategies slide move through the strategies first; at either end the
+  // deck moves on to the neighbouring slide (the caller does that when this returns false).
+  function stepPolicy(root, dir) {
+    const buttons = [...root.querySelectorAll("[data-ft-policy]")];
+    if (!buttons.length) return false;
+    const next = buttons.findIndex((b) => b.classList.contains("active")) + dir;
+    if (next < 0 || next >= buttons.length) return false;
+    buttons[next].click();
+    return true;
+  }
+  // Coming back from the next slide, start from the last strategy.
+  function lastPolicy(root) {
+    const buttons = [...root.querySelectorAll("[data-ft-policy]")];
+    buttons.forEach((b, i) => { const on = i === buttons.length - 1; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); });
+  }
+
   return {
     slides: SLIDES,
+    stepPolicy,
+    lastPolicy,
     printSheets,
     render(key, event) { return RENDER[key](event); },
     mount,
