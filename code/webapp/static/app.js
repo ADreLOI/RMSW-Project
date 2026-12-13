@@ -1433,9 +1433,12 @@ const DECKS = {
 const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const dayLabel = (iso, long = false) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), long ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "short" }); };
 const deckEvents = () => SCHEDULE.filter(e => e.deck).sort((a,b) => (a.versionDate || a.from).localeCompare(b.versionDate || b.from));
+// Only the final presentation is offered in the picker and opened by default; older decks
+// stay reachable through ?deck=<id>.
+const PICKER_DECKS = new Set(["tutor-final"]);
 function defaultDeck(today = isoToday()) {
-  // The next scheduled event that still lies ahead (or is today); afterwards the last one.
-  const events = deckEvents().filter(e => DECKS[e.deck].slides.length);
+  // The next offered event that still lies ahead (or is today); afterwards the last one.
+  const events = deckEvents().filter(e => PICKER_DECKS.has(e.deck) && DECKS[e.deck].slides.length);
   return (events.find((e) => e.to !== null && e.to >= today) ?? events.filter((e) => e.from <= today).at(-1) ?? events[0]).deck;
 }
 const deckSlides = () => DECKS[state.deck].slides;
@@ -1448,8 +1451,6 @@ function chooseDeck(deck) {
   history.replaceState(null, "", url);
   renderSlide();
 }
-// Only the final presentation is offered in the picker; older decks stay reachable through ?deck=<id>.
-const PICKER_DECKS = new Set(["tutor-final"]);
 function renderDeckPicker() {
   const today = isoToday();
   $("deck-picker").innerHTML = deckEvents().filter((e) => PICKER_DECKS.has(e.deck) || e.deck === state.deck).map((e) => {
