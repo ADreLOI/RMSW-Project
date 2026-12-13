@@ -8,6 +8,20 @@ const FinalTalk = (() => {
   const POLICIES = ["S1", "S2", "S3", "S4-P", "S4-T", "S5"];
   const COLOR = { S1: "#64748b", S2: "#c2410c", S3: "#a16207", "S4-P": "#7c3aed", "S4-T": "#1d4ed8", S5: "#be185d" };
   const BOAT = ["#d9622b", "#168f89"];
+  // Strategies slide: a short cut of each recorded mission, [from, to, caption key] in
+  // recorded seconds. Times are read from narrows.json (The Narrows, 6 Jul 2026, 2.4 GHz):
+  // S2 and S4-P lose the link at 4333 s and both boats stand still from about 4450 s to 13290 s;
+  // S4-T is warned at 3604 s and 3802 s and keeps working; S3 sails through the outage at
+  // 9907-10657 s; S5 boats close from 188 m to 10 m at 2110-2410 s and again at 3730-3910 s.
+  const CLIPS = {
+    S1: [[5400, 8100, "S1.a"], [25900, 27000, "S1.b"]],
+    S2: [[3500, 5600, "S2.a"], [13100, 13800, "S2.b"], [26300, 27000, "S2.c"]],
+    S3: [[9750, 10900, "S3.a"], [20000, 20527, "S3.b"]],
+    "S4-P": [[4250, 5600, "S4-P.a"], [13150, 13650, "S4-P.b"]],
+    "S4-T": [[3450, 4100, "S4-T.a"], [4250, 5600, "S4-T.b"], [20100, 20603, "S4-T.c"]],
+    S5: [[2050, 2500, "S5.a"], [3550, 4000, "S5.a"], [24000, 24435, "S5.b"]],
+  };
+  const CUT_HOLD = 1.4; // real seconds the last frame of a clip stays before the cut
   const L = (key, vars) => I18N.t("ft." + key, vars);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const num = (v, d = 0) => Number(v).toLocaleString(I18N.lang === "it" ? "it-IT" : "en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -72,7 +86,14 @@ const FinalTalk = (() => {
       this.m = data.missions[policy];
       this.restart();
     }
-    restart() { this.t = 0; this.painted = 0; this.dirty = true; this.draw(); }
+    clips() { return this.opts.clips?.[this.policy] || null; }
+    restart() {
+      this.clip = 0; this.hold = 0;
+      this.t = this.clips()?.[0][0] ?? 0;
+      this.painted = 0; this.dirty = true; this.draw();
+    }
+    // Jump to recorded time t; the map is repainted from scratch when going back.
+    seek(t) { if (t < this.t) this.dirty = true; this.t = t; }
     resize() {
       const r = this.canvas.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
       if (!r.width) return;
@@ -129,7 +150,16 @@ const FinalTalk = (() => {
       this.pathAt = Math.max(this.pathAt || 0, i);
     }
     step(dt) {
-      if (this.playing && !reduced()) {
+      const clips = this.clips();
+      if (clips && this.playing && !reduced()) {
+        const [, to] = clips[this.clip];
+        if (this.t < to) this.t = Math.min(to, this.t + dt * this.opts.speed);
+        else if ((this.hold += dt) >= CUT_HOLD) {
+          this.hold = 0;
+          if (this.clip + 1 < clips.length) this.seek(clips[++this.clip][0]);
+          else { this.playing = false; this.opts.onEnd?.(this); }
+        }
+      } else if (this.playing && !reduced()) {
         this.t += dt * this.opts.speed;
         const end = this.m.end_s;
         if (this.t >= end) {
@@ -274,7 +304,7 @@ const FinalTalk = (() => {
   }
   function strategies() {
     return `${head("pol")}<div class="ft-sim reveal">
-      <div>${mapBox("policy", "", `<span class="ft-legend on-map"><i style="background:${BOAT[0]}"></i>USV 1 <i style="background:${BOAT[1]}"></i>USV 2 <i class="dash ok"></i>${esc(L("pol.contact"))} <i class="dash lost"></i>${esc(L("pol.lost"))} <i class="ring"></i>${esc(L("pol.warning"))}</span>`)}
+      <div>${mapBox("policy", "", `<p class="ft-cut" data-ft-cut aria-live="polite"></p><span class="ft-legend on-map"><i style="background:${BOAT[0]}"></i>USV 1 <i style="background:${BOAT[1]}"></i>USV 2 <i class="dash ok"></i>${esc(L("pol.contact"))} <i class="dash lost"></i>${esc(L("pol.lost"))} <i class="ring"></i>${esc(L("pol.warning"))}</span>`)}
         <div class="ft-controls"><button class="button primary small" data-ft-play>${esc(L("pol.pause"))}</button><button class="button secondary small" data-ft-restart>${esc(L("pol.restart"))}</button>${[180, 360, 720].map((v) => `<button class="button secondary small${v === 360 ? " active" : ""}" data-ft-speed="${v}" aria-pressed="${v === 360}">${v}×</button>`).join("")}</div>
       </div>
       <div class="ft-policies" role="group" aria-label="${esc(L("pol.group"))}">${POLICIES.map((p) => `<button class="ft-policy${p === "S4-T" ? " active" : ""}" data-ft-policy="${p}" aria-pressed="${p === "S4-T"}" style="--c:${COLOR[p]}">
@@ -308,12 +338,12 @@ const FinalTalk = (() => {
 
   // Share of the 75 dates with full coverage by elapsed time (one step per date).
   function curveChart(site, prof, policies) {
-    const W = 520, H = 250, l = 44, r = 14, t = 14, b = 34;
+    const W = 520, H = 250, l = 52, r = 14, t = 14, b = 34;
     const all = rows.rows.filter((q) => q.site === site && done(q)).map((q) => q.full);
     const minH = Math.max(0, Math.floor(Math.min(...all) / 1800) / 2 - 0.5), maxH = site === "rainsford" ? Math.ceil(Math.max(...all) / 1800) / 2 : 7.5;
     const x = (s) => l + ((Math.min(Math.max(s, minH * 3600), maxH * 3600) - minH * 3600) / ((maxH - minH) * 3600)) * (W - l - r), y = (f) => t + (1 - f) * (H - t - b);
     let g = "";
-    for (let h = minH; h <= maxH + 1e-9; h += 0.5) g += `<line x1="${x(h * 3600)}" x2="${x(h * 3600)}" y1="${t}" y2="${H - b}" class="grid"/><text x="${x(h * 3600)}" y="${H - b + 16}" text-anchor="middle">${hm(h * 3600)}</text>`;
+    for (let h = minH; h <= maxH + 1e-9; h += 0.5) g += `<line x1="${x(h * 3600)}" x2="${x(h * 3600)}" y1="${t}" y2="${H - b}" class="grid"/><text x="${x(h * 3600)}" y="${H - b + 16}" text-anchor="${h === minH ? "start" : h >= maxH - 1e-9 ? "end" : "middle"}">${hm(h * 3600)}</text>`;
     for (const f of [0, .25, .5, .75, 1]) g += `<line x1="${l}" x2="${W - r}" y1="${y(f)}" y2="${y(f)}" class="grid"/><text x="${l - 6}" y="${y(f) + 4}" text-anchor="end">${f * 100}%</text>`;
     if (site !== "rainsford") g += `<line x1="${x(27000)}" x2="${x(27000)}" y1="${t}" y2="${H - b}" class="limit"/><text x="${x(27000) - 4}" y="${H - b - 6}" text-anchor="end" class="limit-t">450 min</text>`;
     const legend = [];
@@ -333,14 +363,16 @@ const FinalTalk = (() => {
     const byDate = new Map(c.map((r) => [r.date, r]));
     const diff = a.filter((r) => done(r) && byDate.has(r.date) && done(byDate.get(r.date))).map((r) => (r.full - byDate.get(r.date).full) / 60).sort((p, q) => p - q);
     if (!diff.length) return `<p class="ft-chart-wait">—</p>`;
-    const W = 520, H = 250, l = 44, r = 14, t = 14, b = 34;
+    const W = 520, H = 250, l = 52, r = 14, t = 14, b = 34;
     const lo = Math.min(-40, Math.floor(Math.min(...diff) / 20) * 20), hi = Math.max(20, Math.ceil(Math.max(...diff) / 20) * 20);
     const x = (i) => l + ((i + 0.5) / diff.length) * (W - l - r), y = (v) => t + ((hi - v) / (hi - lo)) * (H - t - b);
     let g = "";
     for (let v = lo; v <= hi; v += 10) if (v % 20 === 0) g += `<line x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? "zero" : "grid"}"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${v > 0 ? "+" : ""}${v}</text>`;
     diff.forEach((v, i) => { g += `<rect x="${x(i) - 2.4}" width="4.8" y="${Math.min(y(0), y(v))}" height="${Math.max(1.2, Math.abs(y(v) - y(0)))}" fill="${v < 0 ? COLOR["S4-T"] : v > 0 ? COLOR.S2 : "#94a3b8"}" class="ft-pop" style="--d:${i * 8}ms"/>`; });
     const mean = diff.reduce((s, v) => s + v, 0) / diff.length;
-    g += `<line x1="${l}" x2="${W - r}" y1="${y(mean)}" y2="${y(mean)}" class="mean"/><text x="${l + 6}" y="${y(mean) + 14}" class="mean-t">${esc(L("ch.mean"))} ${num(mean, 2)} min</text>`;
+    // Dates are sorted, so bars below zero sit on the left and bars above it on the right:
+    // the mean label goes on the side where its half of the chart is empty.
+    g += `<line x1="${l}" x2="${W - r}" y1="${y(mean)}" y2="${y(mean)}" class="mean"/><text x="${mean < 0 ? W - r - 4 : l + 6}" y="${mean < 0 ? y(mean) + 18 : y(mean) - 7}" text-anchor="${mean < 0 ? "end" : "start"}" class="mean-t">${esc(L("ch.mean"))} ${num(mean, 2)} min</text>`;
     const less = diff.filter((v) => v < 0).length, tie = diff.filter((v) => v === 0).length, more = diff.length - less - tie;
     return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.paired"))}">${g}<text x="${l}" y="${H - 12}" class="ax">${esc(L("ch.dates", { n: diff.length }))}</text><text x="${W - r}" y="${H - 12}" text-anchor="end" class="ax">min</text></svg>
       <div class="ft-key"><span><i style="background:${COLOR["S4-T"]}"></i>${esc(L("ch.faster"))} <b class="mono">${less}</b></span><span><i style="background:#94a3b8"></i>${esc(L("ch.tie"))} <b class="mono">${tie}</b></span><span><i style="background:${COLOR.S2}"></i>${esc(L("ch.slower"))} <b class="mono">${more}</b></span></div>`;
@@ -494,6 +526,11 @@ const FinalTalk = (() => {
       if (!el) return;
       const m = scene.m, done = m.finish.filter((f) => f[0] <= t).length;
       const out = m.outages.filter((o) => o[0] <= t).length;
+      const cut = el.parentElement.querySelector("[data-ft-cut]"), clips = scene.clips();
+      if (cut) {
+        const text = clips ? `${scene.clip + 1}/${clips.length} · ${L("cut." + clips[scene.clip][2])}` : "";
+        if (cut.textContent !== text) { cut.textContent = text; cut.classList.remove("ft-cut-in"); void cut.offsetWidth; cut.classList.add("ft-cut-in"); }
+      }
       el.innerHTML = `${policyLabel ? `<b>${esc(scene.policy)}</b> · ` : ""}${hm(t)} h · ${done}/${m.passes[1]} ${esc(L("hud.passes"))} · ${out} ${esc(L("hud.outages"))}`;
     };
   }
@@ -512,7 +549,7 @@ const FinalTalk = (() => {
           else if (id === "questions") addScene(new Scene(canvas, "S4-T", { speed: 520, fit: "cover", trail: 420, boatScale: 1.15, still: 15000 }));
           else if (id === "problem") addScene(new Scene(canvas, "S2", { speed: 420, trail: 300, onTick: hud(h, false), still: 7900 }));
           else if (id === "policy") {
-            policyScene = addScene(new Scene(canvas, "S4-T", { speed: 360, loop: false, trail: 300, onTick: hud(h, true), onEnd: () => syncPlay(root) }));
+            policyScene = addScene(new Scene(canvas, "S4-T", { speed: 360, loop: false, trail: 300, clips: CLIPS, onTick: hud(h, true), onEnd: () => syncPlay(root) }));
             for (const p of POLICIES) { const o = root.querySelector(`[data-ft-outcome="${p}"]`); if (o) o.innerHTML = outcome(p); }
           }
         }
@@ -534,7 +571,8 @@ const FinalTalk = (() => {
     }));
     root.querySelector("[data-ft-play]")?.addEventListener("click", () => {
       if (!policyScene) return;
-      if (policyScene.t >= policyScene.m.end_s) policyScene.restart();
+      const c = policyScene.clips();
+      if (c ? !policyScene.playing && policyScene.clip === c.length - 1 && policyScene.t >= c.at(-1)[1] : policyScene.t >= policyScene.m.end_s) policyScene.restart();
       policyScene.playing = !policyScene.playing; syncPlay(root);
     });
     root.querySelector("[data-ft-restart]")?.addEventListener("click", () => { if (policyScene) { policyScene.restart(); policyScene.playing = true; syncPlay(root); } });
