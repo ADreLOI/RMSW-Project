@@ -410,12 +410,12 @@ const FinalTalk = (() => {
     return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.scatter"))}">${g}</svg>
       <div class="ft-key"><span><i style="background:${COLOR["S4-P"]}"></i>S4-P</span><span><i style="background:${COLOR["S4-T"]}"></i>S4-T</span>${WARN.map((w, i) => `<span>${markerKey(SHAPE[i])}${esc(w.label)}</span>`).join("")}</div>`;
   }
-  // Peak bytes of waiting line identifiers (largest over 75 dates).
+  // Longest queue over 75 dates, in survey lines held by one boat (each line ID is 4 bytes).
   function memoryChart(site, prof) {
     const pols = ["S2", "S3", "S4-P", "S4-T", "S5"];
-    const peak = pols.map((p) => Math.max(...pick(site, prof, p).map((r) => r.peakBytes || 0)));
+    const peak = pols.map((p) => Math.max(...pick(site, prof, p).map((r) => (r.peakBytes || 0) / 4)));
     const max = Math.max(...peak);
-    return `<div class="ft-wh">${pols.map((p, i) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(peak[i], max * 1.05, COLOR[p], `${peak[i]} B`)}<span></span></div>`).join("")}</div>`;
+    return `<div class="ft-wh"><div class="ft-row ft-axrow"><span></span><span>${esc(L("ax.lines"))}</span><span></span></div>${pols.map((p, i) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(peak[i], max * 1.05, COLOR[p], `${num(peak[i])}`)}<span></span></div>`).join("")}</div>`;
   }
 
   function results1() {
@@ -461,7 +461,7 @@ const FinalTalk = (() => {
       ${["S2", "S4-P", "S4-T"].map((p) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(n(p), 75, COLOR[p], `${n(p)}/75`)}</div>`).join("")}`;
   }
   function results2() {
-    const pairs = [["complete", "75/75", "73/75"], ["time", "", "+15 min"], ["energy", "", "+1.3 kWh"], ["queue", "532 B", "280 B"]];
+    const pairs = [["complete", "75/75", "73/75"], ["time", "", "+15 min"], ["energy", "", `+${num(1.3, 1)} kWh`], ["queue", `133 ${L("hud.passes")}`, `70 ${L("hud.passes")}`]];
     return `${head("r2")}<div class="ft-two reveal">
       <section class="ft-panel">
         <p class="ft-rq">${esc(L("r2.rq2"))}</p>
@@ -482,8 +482,12 @@ const FinalTalk = (() => {
   function energyPane(which) {
     if (which === "split") {
       const parts = [["prop", 30.39, "#334155"], ["sonar", 0.617, "#0e7490"], ["comm", 0.114, "#2670df"]], total = 31.12;
+      // Shares in tenths of a percent, rounded by largest remainder so that they add up to 100.0%.
+      const sum = parts.reduce((a, [, v]) => a + v, 0), raw = parts.map(([, v]) => (1000 * v) / sum);
+      const share = raw.map(Math.floor);
+      raw.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]).slice(0, 1000 - share.reduce((a, b) => a + b, 0)).forEach(([, i]) => share[i]++);
       return `<p class="ft-sub">${esc(L("r2.split"))}</p><div class="ft-stack big">${parts.map(([k, v, c]) => `<i style="flex:${Math.max(v / total, 0.012)};background:${c}" title="${esc(L("r2.part." + k))}"></i>`).join("")}</div>
-        <div class="ft-stack-key">${parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${esc(L("r2.part." + k))} <b class="mono">${num(v, 2)} kWh · ${num((100 * v) / total, v < 0.2 ? 1 : 0)}%</b></span>`).join("")}</div>`;
+        <div class="ft-stack-key">${parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${esc(L("r2.part." + k))} <b class="mono">${num(v, 2)} kWh · ${num(share[parts.findIndex((q) => q[0] === k)] / 10, 1)}%</b></span>`).join("")}</div>`;
     }
     const wh = [["S1", 895.8, 0], ["S2", 715.7, 58], ["S3", 676.5, 75], ["S4-P", 716.2, 58], ["S4-T", 703.2, 73], ["S5", 804.7, 75, "802–807"]];
     return `<div class="ft-wh"><div class="ft-row ft-axrow"><span></span><span>${esc(L("ax.wh"))}</span><span></span><span>${esc(L("ax.full"))}</span></div>${wh.map(([p, v, c, label]) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(v, 900, COLOR[p], label || num(v, 0))}<span class="ft-done mono">${c}/75</span></div>`).join("")}</div><p class="ft-foot">${esc(L("r2.whKey"))}</p>`;
