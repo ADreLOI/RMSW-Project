@@ -263,3 +263,14 @@ html[data-deck-print] #deck-print { display: block; position: absolute; left: -2
 }
 @page deck-sheet { size: 12in 6.75in; margin: 0; }
 .ft-axrow > span { white-space: nowrap; }
+
+/* Strategy cards and montage note: no coloured side bars. The strategy colour is a small dot
+   beside its code; the selected card gets a quiet outline. */
+.ft-policy { border-left: 1px solid var(--border); background: #fff; }
+.ft-policy:hover { background: #fafbfc; }
+.ft-policy.active { background: #fff; border-color: var(--c); border-left-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset; }
+.ft-policy .ft-code { display: inline-flex; align-items: center; gap: .45em; color: var(--foreground); }
+.ft-policy .ft-code::before { content: ""; flex: none; width: .55em; height: .55em; border-radius: 50%; background: var(--c); }
+.ft-note { border-left: 1px solid rgb(15 23 42 / .12); }
+.ft-note-step { display: flex; align-items: center; gap: .45em; }
+.ft-note-step::before { content: ""; width: .6em; height: .6em; border-radius: 50%; background: var(--tone, #1d4ed8); }
