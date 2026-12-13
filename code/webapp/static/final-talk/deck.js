@@ -554,7 +554,7 @@ const FinalTalk = (() => {
       ${["S2", "S4-P", "S4-T"].map((p) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(n(p), 75, COLOR[p], `${n(p)}/75`)}</div>`).join("")}`;
   }
   function results2() {
-    const pairs = [["complete", "75/75", "73/75"], ["time", "", "+15 min"], ["energy", "", `+${num(1.3, 1)} kWh`], ["queue", `133 ${L("hud.passes")} | 532 B`, `70 ${L("hud.passes")} | 280 B`]];
+    const pairs = [["complete", "75/75", "73/75"], ["time", "", "+15 min"], ["energy", "", `+${num(1.3, 1)} kWh`], ["queue", "532 B", "280 B"]];
     return `${head("r2")}<div class="ft-two reveal">
       <section class="ft-panel">
         <p class="ft-rq">${esc(L("r2.rq2"))}</p>
