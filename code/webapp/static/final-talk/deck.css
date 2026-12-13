@@ -221,3 +221,17 @@
 .ft-cut-in { animation: ft-cut-in .45s ease-out; }
 @keyframes ft-cut-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ft-cut-in { animation: none; } }
+
+/* Axis names, RQ3 scatter and warning table cells */
+.ft-svg .ax-t { font-size: 13px; fill: var(--foreground); font-weight: 500; }
+.ft-svg .ideal { fill: #16a34a; fill-opacity: .1; stroke: #16a34a; stroke-opacity: .5; stroke-dasharray: 4 3; }
+.ft-svg .ideal-t { fill: #15803d; font-size: 13px; font-weight: 600; }
+.ft-svg .ft-pt > * { stroke: #fff; stroke-width: 1.5; fill-opacity: .92; }
+.ft-mk { width: 1em; height: 1em; vertical-align: -2px; margin-right: .3em; }
+.ft-axrow { font-size: .74em; color: var(--muted-foreground); margin-bottom: 0; }
+.ft-wrow > .ft-wcell { display: flex; flex-direction: column; align-items: stretch; gap: .25cqi; }
+.ft-wv { font-size: .95em; white-space: nowrap; }
+.ft-wv b { color: var(--foreground); }
+.ft-wv small { color: var(--muted-foreground); font-size: .8em; }
+.ft-whead, .ft-wrow { column-gap: 2.4cqi; }
+.ft-svg .ft-pt > * { fill-opacity: .8; }

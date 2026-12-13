@@ -337,8 +337,12 @@ const FinalTalk = (() => {
   const chartBox = (id) => `<div class="ft-chart" data-ft-chart="${id}"><p class="ft-chart-wait">…</p></div>`;
 
   // Share of the 75 dates with full coverage by elapsed time (one step per date).
+  // Axis names: y title rotated along the left edge, x title centred under the tick labels.
+  const axes = (W, H, l, r, t, b, xTitle, yTitle) =>
+    `<text x="${(l + W - r) / 2}" y="${H - 6}" text-anchor="middle" class="ax-t">${esc(xTitle)}</text>` +
+    `<text transform="translate(14 ${(t + H - b) / 2}) rotate(-90)" text-anchor="middle" class="ax-t">${esc(yTitle)}</text>`;
   function curveChart(site, prof, policies) {
-    const W = 520, H = 250, l = 52, r = 14, t = 14, b = 34;
+    const W = 520, H = 270, l = 70, r = 14, t = 14, b = 52;
     const all = rows.rows.filter((q) => q.site === site && done(q)).map((q) => q.full);
     const minH = Math.max(0, Math.floor(Math.min(...all) / 1800) / 2 - 0.5), maxH = site === "rainsford" ? Math.ceil(Math.max(...all) / 1800) / 2 : 7.5;
     const x = (s) => l + ((Math.min(Math.max(s, minH * 3600), maxH * 3600) - minH * 3600) / ((maxH - minH) * 3600)) * (W - l - r), y = (f) => t + (1 - f) * (H - t - b);
@@ -355,6 +359,7 @@ const FinalTalk = (() => {
       g += `<path d="${d}" fill="none" stroke="${COLOR[p]}" stroke-width="${p === "S4-T" ? 3 : p === "S2" ? 4.5 : 2}" stroke-opacity="${p === "S2" ? 0.5 : 1}" ${p === "S4-P" ? 'stroke-dasharray="6 4"' : ""} class="ft-draw"/>`;
       legend.push(`<span><i style="background:${COLOR[p]}"></i>${p} <b class="mono">${ts.length}/75</b></span>`);
     });
+    g += axes(W, H, l, r, t, b, L("ax.elapsed"), L("ax.share"));
     return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.curve"))}">${g}</svg><div class="ft-key">${legend.join("")}</div>`;
   }
   // Per-date difference in time to full coverage, S4-T minus S2, on dates both completed.
@@ -363,7 +368,7 @@ const FinalTalk = (() => {
     const byDate = new Map(c.map((r) => [r.date, r]));
     const diff = a.filter((r) => done(r) && byDate.has(r.date) && done(byDate.get(r.date))).map((r) => (r.full - byDate.get(r.date).full) / 60).sort((p, q) => p - q);
     if (!diff.length) return `<p class="ft-chart-wait">—</p>`;
-    const W = 520, H = 250, l = 52, r = 14, t = 14, b = 34;
+    const W = 520, H = 270, l = 70, r = 14, t = 14, b = 34;
     const lo = Math.min(-40, Math.floor(Math.min(...diff) / 20) * 20), hi = Math.max(20, Math.ceil(Math.max(...diff) / 20) * 20);
     const x = (i) => l + ((i + 0.5) / diff.length) * (W - l - r), y = (v) => t + ((hi - v) / (hi - lo)) * (H - t - b);
     let g = "";
@@ -374,23 +379,36 @@ const FinalTalk = (() => {
     // the mean label goes on the side where its half of the chart is empty.
     g += `<line x1="${l}" x2="${W - r}" y1="${y(mean)}" y2="${y(mean)}" class="mean"/><text x="${mean < 0 ? W - r - 4 : l + 6}" y="${mean < 0 ? y(mean) + 18 : y(mean) - 7}" text-anchor="${mean < 0 ? "end" : "start"}" class="mean-t">${esc(L("ch.mean"))} ${num(mean, 2)} min</text>`;
     const less = diff.filter((v) => v < 0).length, tie = diff.filter((v) => v === 0).length, more = diff.length - less - tie;
-    return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.paired"))}">${g}<text x="${l}" y="${H - 12}" class="ax">${esc(L("ch.dates", { n: diff.length }))}</text><text x="${W - r}" y="${H - 12}" text-anchor="end" class="ax">min</text></svg>
+    return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.paired"))}">${g}${axes(W, H, l, r, t, b, L("ax.dates", { n: diff.length }), L("ax.diff"))}</svg>
       <div class="ft-key"><span><i style="background:${COLOR["S4-T"]}"></i>${esc(L("ch.faster"))} <b class="mono">${less}</b></span><span><i style="background:#94a3b8"></i>${esc(L("ch.tie"))} <b class="mono">${tie}</b></span><span><i style="background:${COLOR.S2}"></i>${esc(L("ch.slower"))} <b class="mono">${more}</b></span></div>`;
   }
-  // Warning notice: matched lead times of both predictors on the fixed routes.
-  function leadChart(site, prof) {
-    const refs = rows.references.filter((r) => r.site === site && r.profile === prof);
-    const W = 520, H = 220, l = 44, r = 14, t = 14, b = 34, bins = [1, 2, 3, 4, 5];
-    const count = (k) => bins.map((s) => refs.reduce((n, ref) => n + (ref.scores[k]?.lead_s || []).filter((v) => Math.round(v) === s).length, 0));
-    const m = count("motion"), p = count("persistence"), max = Math.max(1, ...m, ...p);
-    const bw = (W - l - r) / bins.length, y = (v) => t + (1 - v / max) * (H - t - b);
-    let g = "";
-    for (const f of [0, .5, 1]) g += `<line x1="${l}" x2="${W - r}" y1="${y(max * f)}" y2="${y(max * f)}" class="grid"/><text x="${l - 6}" y="${y(max * f) + 4}" text-anchor="end">${Math.round(max * f)}</text>`;
-    bins.forEach((s, i) => {
-      const x0 = l + i * bw;
-      g += `<rect x="${x0 + bw * .14}" width="${bw * .34}" y="${y(p[i])}" height="${H - b - y(p[i])}" fill="${COLOR["S4-P"]}" class="ft-grow-y"/><rect x="${x0 + bw * .52}" width="${bw * .34}" y="${y(m[i])}" height="${H - b - y(m[i])}" fill="${COLOR["S4-T"]}" class="ft-grow-y"/><text x="${x0 + bw / 2}" y="${H - b + 16}" text-anchor="middle">${s} s</text>`;
+  // RQ3 trade-off: one point per predictor and scenario. x = share of issued warnings not
+  // followed by an outage; y = share of outages that a warning announced. Counts are the
+  // report's (WARN below, the same sums as coastal-review/primary.json references); the
+  // predictors ran at one fixed setting each, so there is one point, not a curve.
+  const SHAPE = ["circle", "square", "triangle", "diamond"];
+  function marker(shape, x, y, color) {
+    const s = 7;
+    if (shape === "circle") return `<circle cx="${x}" cy="${y}" r="${s}" fill="${color}"/>`;
+    if (shape === "square") return `<rect x="${x - s * .85}" y="${y - s * .85}" width="${s * 1.7}" height="${s * 1.7}" fill="${color}"/>`;
+    if (shape === "triangle") return `<polygon points="${x},${y - s * 1.1} ${x + s},${y + s * .75} ${x - s},${y + s * .75}" fill="${color}"/>`;
+    return `<polygon points="${x},${y - s * 1.15} ${x + s * 1.05},${y} ${x},${y + s * 1.15} ${x - s * 1.05},${y}" fill="${color}"/>`;
+  }
+  function markerKey(shape) { return `<svg class="ft-mk" viewBox="-9 -9 18 18" aria-hidden="true">${marker(shape, 0, 0, "#64748b")}</svg>`; }
+  function warnScatter() {
+    const W = 520, H = 270, l = 70, r = 16, t = 14, b = 52, xMax = 0.5;
+    const x = (v) => l + (v / xMax) * (W - l - r), y = (v) => t + (1 - v) * (H - t - b);
+    let g = `<rect x="${x(0)}" y="${y(1)}" width="${x(0.1) - x(0)}" height="${y(0.8) - y(1)}" class="ideal"/><text x="${x(0) + 6}" y="${y(1) + 16}" class="ideal-t">${esc(L("ax.ideal"))}</text>`;
+    for (let v = 0; v <= xMax + 1e-9; v += 0.1) g += `<line x1="${x(v)}" x2="${x(v)}" y1="${t}" y2="${H - b}" class="grid"/><text x="${x(v)}" y="${H - b + 16}" text-anchor="${v === 0 ? "start" : v >= xMax - 1e-9 ? "end" : "middle"}">${Math.round(v * 100)}%</text>`;
+    for (const v of [0, .25, .5, .75, 1]) g += `<line x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+    WARN.forEach((w, i) => {
+      for (const [p, [hit, out, fal, iss]] of [["S4-P", w.P], ["S4-T", w.T]]) {
+        g += `<g class="ft-pt"><title>${esc(`${p} · ${w.label}: ${num((100 * hit) / out, 1)}% / ${num((100 * fal) / iss, 1)}%`)}</title>${marker(SHAPE[i], x(fal / iss), y(hit / out), COLOR[p])}</g>`;
+      }
     });
-    return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.lead"))}">${g}</svg><div class="ft-key"><span><i style="background:${COLOR["S4-P"]}"></i>S4-P</span><span><i style="background:${COLOR["S4-T"]}"></i>S4-T</span><span>${esc(L("ch.leadKey"))}</span></div>`;
+    g += axes(W, H, l, r, t, b, L("ax.false"), L("ax.caught"));
+    return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.scatter"))}">${g}</svg>
+      <div class="ft-key"><span><i style="background:${COLOR["S4-P"]}"></i>S4-P</span><span><i style="background:${COLOR["S4-T"]}"></i>S4-T</span>${WARN.map((w, i) => `<span>${markerKey(SHAPE[i])}${esc(w.label)}</span>`).join("")}</div>`;
   }
   // Peak bytes of waiting line identifiers (largest over 75 dates).
   function memoryChart(site, prof) {
@@ -412,8 +430,8 @@ const FinalTalk = (() => {
       </section>
       <section class="ft-panel">
         <p class="ft-rq">${esc(L("r1.rq3"))}</p>
-        ${tabs("r3", [["rates", L("tab.rates")], ["lead", L("tab.lead")]])}
-        <div class="ft-chips">${WARN.map((w, i) => `<button class="ft-chip${(tabState.r3s ?? 2) === i ? " active" : ""}" data-ft-scen="r3s" data-ft-i="${i}">${esc(w.label)}</button>`).join("")}</div>
+        ${tabs("r3", [["scatter", L("tab.scatter")], ["rates", L("tab.counts3")]])}
+        <div class="ft-chips" data-ft-chips="r3s">${WARN.map((w, i) => `<button class="ft-chip${(tabState.r3s ?? 2) === i ? " active" : ""}" data-ft-scen="r3s" data-ft-i="${i}">${esc(w.label)}</button>`).join("")}</div>
         ${chartBox("r3")}
         <p class="ft-take small">${esc(L("r1.take3"))}</p>
       </section>
@@ -427,9 +445,10 @@ const FinalTalk = (() => {
   ];
   function warnBox(i) {
     const w = WARN[i];
+    // Each cell: share and count on one line, its own bar directly underneath.
+    const cell = (a, n, color) => `<div class="ft-wcell"><span class="ft-wv mono"><b>${num((100 * a) / n, 0)}%</b> <small>${num(a)}/${num(n)}</small></span><span class="ft-bar"><i style="width:${(100 * a) / n}%;background:${color}"></i></span></div>`;
     const row = (p, [hit, out, fal, iss, lead]) => `<div class="ft-wrow"><span class="ft-code mono" style="color:${COLOR[p]}">${p}</span>
-      <div>${bar(hit, out, COLOR[p], `${num((100 * hit) / out, 0)}%`)}<small class="mono">${num(hit)}/${num(out)}</small></div>
-      <div>${bar(fal, iss, "#b45309", `${num((100 * fal) / iss, 0)}%`)}<small class="mono">${num(fal)}/${num(iss)}</small></div>
+      ${cell(hit, out, COLOR[p])}${cell(fal, iss, "#b45309")}
       <div class="ft-lead mono">${num(lead, 1)} s</div></div>`;
     return `<div class="ft-wtable"><div class="ft-whead mono"><span></span><span>${esc(L("r1.detected"))}</span><span>${esc(L("r1.false"))}</span><span>${esc(L("r1.lead"))}</span></div>${row("S4-P", w.P)}${row("S4-T", w.T)}</div>`;
   }
@@ -438,6 +457,7 @@ const FinalTalk = (() => {
     const n = (p) => pick(site, prof, p).filter(done).length;
     const empty = (p) => pick(site, prof, p).filter((r) => r.no_pass_offline > 0).length;
     return `<div class="ft-heroes two"><div><strong>${n("S2")} → ${n("S4-T")}</strong><span>${esc(L("r1.h1b"))}</span></div><div><strong>${empty("S2")} → ${empty("S4-T")}</strong><span>${esc(L("r1.h3"))}</span></div></div>
+      <div class="ft-row ft-axrow"><span></span><span>${esc(L("r1.bars"))}</span><span></span></div>
       ${["S2", "S4-P", "S4-T"].map((p) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(n(p), 75, COLOR[p], `${n(p)}/75`)}</div>`).join("")}`;
   }
   function results2() {
@@ -466,7 +486,7 @@ const FinalTalk = (() => {
         <div class="ft-stack-key">${parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${esc(L("r2.part." + k))} <b class="mono">${num(v, 2)} kWh · ${num((100 * v) / total, v < 0.2 ? 1 : 0)}%</b></span>`).join("")}</div>`;
     }
     const wh = [["S1", 895.8, 0], ["S2", 715.7, 58], ["S3", 676.5, 75], ["S4-P", 716.2, 58], ["S4-T", 703.2, 73], ["S5", 804.7, 75, "802–807"]];
-    return `<div class="ft-wh">${wh.map(([p, v, c, label]) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(v, 900, COLOR[p], label || num(v, 0))}<span class="ft-done mono">${c}/75</span></div>`).join("")}</div><p class="ft-foot">${esc(L("r2.whKey"))}</p>`;
+    return `<div class="ft-wh"><div class="ft-row ft-axrow"><span></span><span>${esc(L("ax.wh"))}</span><span></span><span>${esc(L("ax.full"))}</span></div>${wh.map(([p, v, c, label]) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(v, 900, COLOR[p], label || num(v, 0))}<span class="ft-done mono">${c}/75</span></div>`).join("")}</div><p class="ft-foot">${esc(L("r2.whKey"))}</p>`;
   }
   function fillCharts(root) {
     const put = (id, html) => { const el = root.querySelector(`[data-ft-chart="${id}"]`); if (el) el.innerHTML = html; };
@@ -477,7 +497,9 @@ const FinalTalk = (() => {
     }
     if (root.querySelector('[data-ft-chart="r3"]')) {
       const w = WARN[tabState.r3s ?? 2];
-      put("r3", tabState.r3 === "lead" ? leadChart(w.site, w.prof) : warnBox(tabState.r3s ?? 2));
+      const chips = root.querySelector('[data-ft-chips="r3s"]');
+      if (chips) chips.hidden = tabState.r3 !== "rates";
+      put("r3", tabState.r3 === "rates" ? warnBox(tabState.r3s ?? 2) : warnScatter());
     }
     if (root.querySelector('[data-ft-chart="r2"]')) {
       const table = root.querySelector("[data-ft-table]"), mode = tabState.r2;
