@@ -38,8 +38,8 @@
     "problem.context.b": "Two WAM-V 16 boats with multibeam sonar share the survey lines of one area over Wi-Fi.",
     "problem.hyp.h": "Hypothesis",
     "problem.hyp.b": "Sending work on a warning finishes more surveys than reacting",
-    "problem.limits.h": "Scope",
-    "problem.limits.b": "Simulation · 2 sites · 75 dates · 2 radio profiles",
+    "problem.limits.h": "Limitations",
+    "problem.limits.b": "Simulation only · modelled radio, no field traces · energy estimated, not measured",
 
     "bg.title": "Four fields we built on",
     "bg.took": "We used",
@@ -233,8 +233,8 @@
     "problem.context.b": "Due WAM-V 16 con sonar multibeam si dividono le linee di rilievo di un'area via Wi-Fi.",
     "problem.hyp.h": "Ipotesi",
     "problem.hyp.b": "Inviare lavoro su un avviso completa più rilievi che reagire",
-    "problem.limits.h": "Ambito",
-    "problem.limits.b": "Simulazione · 2 aree · 75 giornate · 2 profili radio",
+    "problem.limits.h": "Limiti",
+    "problem.limits.b": "Solo simulazione · radio da modello, senza tracce reali · energia stimata, non misurata",
 
     "bg.title": "Quattro campi da cui partiamo",
     "bg.took": "Abbiamo usato",
