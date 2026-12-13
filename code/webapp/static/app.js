@@ -2169,6 +2169,7 @@ function renderSlide() {
   notice.hidden = showSlides;
   notice.textContent = t(empty ? "pres.empty" : "pres.waitForData");
   $("seminar-pdf").hidden = state.deck !== "seminar";
+  $("deck-pdf").hidden = state.deck !== "tutor-final";
   for (const control of [$("fullscreen"), $("deck"), $("slide-dots").parentElement, $("view-presentation").querySelector(".footnote")]) {
     control.hidden = !showSlides;
   }
@@ -2429,6 +2430,35 @@ $("fullscreen").addEventListener("click", () => {
   $("deck").requestFullscreen?.().catch(() => {});
 });
 $("exit-presentation").addEventListener("click", exitPresentationFocus);
+// Final deck: lay out every slide as a printed sheet, then open the print dialog ("Save as PDF").
+async function prepareDeckPrint() {
+  const root = document.documentElement;
+  root.dataset.deckPrint = "preparing";
+  await FinalTalk.printSheets($("deck-print"), SCHEDULE.find((e) => e.deck === "tutor-final"));
+  await document.fonts.ready;
+  await new Promise((r) => setTimeout(r, 700));
+  root.dataset.deckPrint = "ready";
+}
+$("deck-pdf").addEventListener("click", async () => {
+  const button = $("deck-pdf");
+  button.disabled = true;
+  try {
+    await prepareDeckPrint();
+    window.print();
+  } catch (error) {
+    delete document.documentElement.dataset.deckPrint;
+    toast(String(error), true);
+  } finally {
+    button.disabled = false;
+  }
+});
+// ?print=tutor-final lays the sheets out on load, for a headless browser's print-to-PDF.
+if (new URLSearchParams(location.search).get("print") === "tutor-final") prepareDeckPrint().catch((e) => console.error(e));
+addEventListener("afterprint", () => {
+  if (!document.documentElement.dataset.deckPrint) return;
+  delete document.documentElement.dataset.deckPrint;
+  $("deck-print").innerHTML = "";
+});
 document.addEventListener("fullscreenchange", () => {
   if (document.fullscreenElement) state.nativeFullscreen = true;
   else if (state.nativeFullscreen) { state.nativeFullscreen = false; presentationFocus(false); }

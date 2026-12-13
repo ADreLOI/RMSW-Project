@@ -235,3 +235,31 @@
 .ft-wv small { color: var(--muted-foreground); font-size: .8em; }
 .ft-whead, .ft-wrow { column-gap: 2.4cqi; }
 .ft-svg .ft-pt > * { fill-opacity: .8; }
+.ft-wh.ft-mem .ft-row { grid-template-columns: 3.6em 1fr 8em 0; }
+
+/* Strategies slide: montage note card, placed by Scene.annotate */
+.ft-note { position: absolute; z-index: 2; left: 0; top: 0; width: max-content; max-width: 46%; margin: 0; padding: .55cqi .9cqi .6cqi; border-radius: 6px; background: rgb(255 255 255 / .96); border: 1px solid rgb(15 23 42 / .12); border-left: 4px solid var(--tone, #1d4ed8); box-shadow: 0 6px 18px rgb(15 23 42 / .16); color: var(--foreground); font-size: .8em; line-height: 1.3; transition: transform .45s cubic-bezier(.2,.7,.2,1); pointer-events: none; }
+.ft-note-step { display: block; margin-bottom: .15cqi; font-size: .78em; font-weight: 600; letter-spacing: .04em; color: var(--tone, #1d4ed8); }
+.ft-note-in { animation: ft-note-in .45s ease-out; }
+@keyframes ft-note-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ft-note, .ft-note-in { transition: none; animation: none; } }
+
+/* Printable deck (Download PDF): sheets are laid out off screen, then printed one per page */
+#deck-print { display: none; }
+html[data-deck-print] #deck-print { display: block; position: absolute; left: -20000px; top: 0; width: 12in; }
+.ft-sheet { width: 12in; height: 6.75in; aspect-ratio: auto; border-radius: 0; margin-bottom: 20px; }
+.ft-sheet .reveal { opacity: 1 !important; animation: none !important; transform: none !important; }
+.ft-sheet *, .ft-sheet *::before { animation: none !important; transition: none !important; }
+.ft-sheet .ft-draw { stroke-dashoffset: 0; }
+.ft-sheet .ft-controls { display: none; }
+@media print {
+  html[data-deck-print] body { margin: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  html[data-deck-print] .workspace, html[data-deck-print] #main { display: block; max-width: none; margin: 0; padding: 0; }
+  html[data-deck-print] #main > :not(#deck-print) { display: none !important; }
+  html[data-deck-print] body > :not(.workspace), html[data-deck-print] .workspace > :not(#main) { display: none !important; }
+  html[data-deck-print] #deck-print { position: static; width: auto; }
+  .ft-sheet { page: deck-sheet; border: 0; margin: 0; break-after: page; break-inside: avoid; }
+  .ft-sheet:last-child { break-after: auto; }
+}
+@page deck-sheet { size: 12in 6.75in; margin: 0; }
+.ft-axrow > span { white-space: nowrap; }

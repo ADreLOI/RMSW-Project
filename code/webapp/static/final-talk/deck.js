@@ -13,14 +13,18 @@ const FinalTalk = (() => {
   // S2 and S4-P lose the link at 4333 s and both boats stand still from about 4450 s to 13290 s;
   // S4-T is warned at 3604 s and 3802 s and keeps working; S3 sails through the outage at
   // 9907-10657 s; S5 boats close from 188 m to 10 m at 2110-2410 s and again at 3730-3910 s.
+  // The fourth item says what the note points at on the map (see Scene.annotate):
+  // boats = ring each boat, link = the radio line between them, warn = the warned boats,
+  // meet = the meeting of the two boats, gaps = lines still unsurveyed. The fifth is its tone.
   const CLIPS = {
-    S1: [[5400, 8100, "S1.a"], [25900, 27000, "S1.b"]],
-    S2: [[3500, 5600, "S2.a"], [13100, 13800, "S2.b"], [26300, 27000, "S2.c"]],
-    S3: [[9750, 10900, "S3.a"], [20000, 20527, "S3.b"]],
-    "S4-P": [[4250, 5600, "S4-P.a"], [13150, 13650, "S4-P.b"]],
-    "S4-T": [[3450, 4100, "S4-T.a"], [4250, 5600, "S4-T.b"], [20100, 20603, "S4-T.c"]],
-    S5: [[2050, 2500, "S5.a"], [3550, 4000, "S5.a"], [24000, 24435, "S5.b"]],
+    S1: [[5400, 8100, "S1.a", ["boats"], "info"], [25900, 27000, "S1.b", ["gaps"], "bad"]],
+    S2: [[3500, 5600, "S2.a", ["link", "boats"], "bad"], [13100, 13800, "S2.b", ["link"], "good"], [26300, 27000, "S2.c", ["gaps"], "bad"]],
+    S3: [[9750, 10900, "S3.a", ["link", "boats"], "good"], [20000, 20527, "S3.b", ["boats"], "good"]],
+    "S4-P": [[4250, 5600, "S4-P.a", ["link", "boats"], "bad"], [13150, 13650, "S4-P.b", ["warn"], "warn"]],
+    "S4-T": [[3450, 4100, "S4-T.a", ["warn"], "warn"], [4250, 5600, "S4-T.b", ["boats"], "good"], [20100, 20603, "S4-T.c", ["boats"], "good"]],
+    S5: [[2050, 2500, "S5.a", ["meet"], "info"], [3550, 4000, "S5.a", ["meet"], "info"], [24000, 24435, "S5.b", ["boats"], "good"]],
   };
+  const TONE = { info: "#1d4ed8", good: "#15803d", bad: "#dc2626", warn: "#d97706" };
   const CUT_HOLD = 1.4; // real seconds the last frame of a clip stays before the cut
   const L = (key, vars) => I18N.t("ft." + key, vars);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -88,7 +92,7 @@ const FinalTalk = (() => {
     }
     clips() { return this.opts.clips?.[this.policy] || null; }
     restart() {
-      this.clip = 0; this.hold = 0;
+      this.clip = 0; this.hold = 0; this.clipT0 = performance.now(); this.slot = null;
       this.t = this.clips()?.[0][0] ?? 0;
       this.painted = 0; this.dirty = true; this.draw();
     }
@@ -156,7 +160,7 @@ const FinalTalk = (() => {
         if (this.t < to) this.t = Math.min(to, this.t + dt * this.opts.speed);
         else if ((this.hold += dt) >= CUT_HOLD) {
           this.hold = 0;
-          if (this.clip + 1 < clips.length) this.seek(clips[++this.clip][0]);
+          if (this.clip + 1 < clips.length) { this.seek(clips[++this.clip][0]); this.clipT0 = performance.now(); this.slot = null; }
           else { this.playing = false; this.opts.onEnd?.(this); }
         }
       } else if (this.playing && !reduced()) {
@@ -209,7 +213,96 @@ const FinalTalk = (() => {
         if (warned) ring(g, p, 15 * d, "rgba(180,83,9,.75)", d);
         boat(g, p, this.heading(now.i, k), BOAT[k], d * (this.opts.boatScale || 1));
       });
+      if (this.opts.note) this.annotate(g, now, t, [p0, p1]);
       this.opts.onTick?.(this, t, now);
+    }
+    // Montage note: a card placed away from the boats, joined by a leader to what it talks about,
+    // which is drawn on the map (rings, the radio line, the meeting, unsurveyed lines).
+    annotate(g, now, t, [p0, p1]) {
+      const clips = this.clips(), note = this.opts.note;
+      if (!clips) { note.hidden = true; return; }
+      const [, , key, targets, tone] = clips[this.clip], color = TONE[tone], d = this.dpr;
+      const text = `${this.clip + 1}/${clips.length}`;
+      if (note.dataset.key !== `${this.policy}/${this.clip}`) {
+        note.dataset.key = `${this.policy}/${this.clip}`;
+        note.innerHTML = `<span class="ft-note-step mono">${text}</span><span>${esc(L("cut." + key))}</span>`;
+        note.style.setProperty("--tone", color);
+        note.hidden = false;
+        note.classList.remove("ft-note-in"); void note.offsetWidth; note.classList.add("ft-note-in");
+      }
+      const a = reduced() ? 1 : Math.min(1, (performance.now() - this.clipT0) / 650), ease = 1 - (1 - a) ** 3;
+      const pulse = reduced() ? 0 : Math.sin(performance.now() / 260);
+      const mid = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+      const avoid = [p0, p1];
+      let anchor = null, reach = 0;
+      g.save();
+      g.lineCap = "round";
+      for (const target of targets) {
+        if (target === "link") {
+          const c = now.contact ? "22,163,74" : "220,38,38";
+          g.strokeStyle = `rgba(${c},${0.22 * ease})`; g.lineWidth = 12 * d;
+          g.beginPath(); g.moveTo(...p0); g.lineTo(p0[0] + (p1[0] - p0[0]) * ease, p0[1] + (p1[1] - p0[1]) * ease); g.stroke();
+          anchor ??= mid; reach ||= 8 * d;
+        } else if (target === "boats" || target === "warn") {
+          const c = target === "warn" ? TONE.warn : color, r = (21 + 1.5 * pulse) * d;
+          for (const p of [p0, p1]) {
+            g.fillStyle = c + "1f"; g.beginPath(); g.arc(...p, r, 0, Math.PI * 2); g.fill();
+            g.strokeStyle = c; g.lineWidth = 2.4 * d;
+            g.beginPath(); g.arc(...p, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ease); g.stroke();
+          }
+          if (!anchor) { anchor = "nearest"; reach = r + 3 * d; }
+        } else if (target === "meet") {
+          const r = Math.max(26 * d, Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 2 + 22 * d);
+          g.strokeStyle = color; g.lineWidth = 2.2 * d; g.setLineDash([6 * d, 5 * d]);
+          g.beginPath(); g.arc(...mid, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ease); g.stroke(); g.setLineDash([]);
+          g.fillStyle = color + "14"; g.beginPath(); g.arc(...mid, r, 0, Math.PI * 2); g.fill();
+          anchor ??= mid; reach ||= r + 3 * d;
+        } else if (target === "gaps") {
+          const done = new Set(this.m.finish.filter((f) => f[0] <= t).map((f) => String(f[2])));
+          const open = Object.entries(data.lines).filter(([id]) => !done.has(id)).map(([, l]) => l.map((q) => this.px(q)));
+          g.strokeStyle = `rgba(220,38,38,${(0.55 + 0.2 * pulse) * ease})`; g.lineWidth = Math.max(3 * d, data.rowGap * this.k);
+          for (const [u, v] of open) { g.beginPath(); g.moveTo(...u); g.lineTo(...v); g.stroke(); }
+          if (open.length && !anchor) {
+            const c = open.map(([u, v]) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2]);
+            anchor = [c.reduce((s, q) => s + q[0], 0) / c.length, c.reduce((s, q) => s + q[1], 0) / c.length];
+            reach = 6 * d; avoid.push(...c);
+          }
+        }
+      }
+      // Place the card in the free corner farthest from the boats and the target; keep it there
+      // unless a boat comes close, so it does not jump around.
+      const W = this.canvas.width, H = this.canvas.height, bw = note.offsetWidth * d, bh = note.offsetHeight * d, pad = 10 * d;
+      const top = 40 * d, bottom = H - 44 * d - bh;
+      const slots = [[pad, top], [W - bw - pad, top], [pad, (H - bh) / 2], [W - bw - pad, (H - bh) / 2], [W - bw - pad, bottom], [(W - bw) / 2, bottom], [(W - bw) / 2, top]];
+      const clear = ([x, y]) => Math.min(...[...avoid, Array.isArray(anchor) ? anchor : null].filter(Boolean).map(([px, py]) => Math.hypot(Math.max(x - px, 0, px - x - bw), Math.max(y - py, 0, py - y - bh))));
+      if (this.slot == null || clear(slots[this.slot]) < 34 * d) {
+        let best = 0;
+        slots.forEach((q, i) => { if (clear(q) > clear(slots[best])) best = i; });
+        this.slot = best;
+      }
+      const [bx, by] = slots[this.slot];
+      note.style.transform = `translate(${bx / d}px, ${by / d}px)`;
+      // Rings on both boats: the leader goes to the boat nearer the card, so it never crosses the other.
+      if (anchor === "nearest") anchor = [p0, p1].sort((u, v) => Math.hypot(u[0] - bx - bw / 2, u[1] - by - bh / 2) - Math.hypot(v[0] - bx - bw / 2, v[1] - by - bh / 2))[0];
+      if (anchor) {
+        // Leader from the nearest point of the card to the edge of the highlighted target.
+        const sx = Math.max(bx, Math.min(anchor[0], bx + bw)), sy = Math.max(by, Math.min(anchor[1], by + bh));
+        const dx = anchor[0] - sx, dy = anchor[1] - sy, len = Math.hypot(dx, dy);
+        if (len > reach + 12 * d) {
+          const ux = dx / len, uy = dy / len, ex = anchor[0] - ux * reach, ey = anchor[1] - uy * reach;
+          const fx = sx + (ex - sx) * ease, fy = sy + (ey - sy) * ease;
+          g.strokeStyle = "rgba(255,255,255,.9)"; g.lineWidth = 4.5 * d;
+          g.beginPath(); g.moveTo(sx, sy); g.lineTo(fx, fy); g.stroke();
+          g.strokeStyle = color; g.lineWidth = 2 * d;
+          g.beginPath(); g.moveTo(sx, sy); g.lineTo(fx, fy); g.stroke();
+          if (ease > 0.95) {
+            const h = 9 * d, w = 5 * d;
+            g.fillStyle = color; g.beginPath();
+            g.moveTo(ex, ey); g.lineTo(ex - ux * h - uy * w, ey - uy * h + ux * w); g.lineTo(ex - ux * h + uy * w, ey - uy * h - ux * w); g.closePath(); g.fill();
+          }
+        }
+      }
+      g.restore();
     }
   }
   function ring(g, [x, y], r, color, d) {
@@ -304,7 +397,7 @@ const FinalTalk = (() => {
   }
   function strategies() {
     return `${head("pol")}<div class="ft-sim reveal">
-      <div>${mapBox("policy", "", `<p class="ft-cut" data-ft-cut aria-live="polite"></p><span class="ft-legend on-map"><i style="background:${BOAT[0]}"></i>USV 1 <i style="background:${BOAT[1]}"></i>USV 2 <i class="dash ok"></i>${esc(L("pol.contact"))} <i class="dash lost"></i>${esc(L("pol.lost"))} <i class="ring"></i>${esc(L("pol.warning"))}</span>`)}
+      <div>${mapBox("policy", "", `<p class="ft-note" data-ft-note aria-live="polite" hidden></p><span class="ft-legend on-map"><i style="background:${BOAT[0]}"></i>USV 1 <i style="background:${BOAT[1]}"></i>USV 2 <i class="dash ok"></i>${esc(L("pol.contact"))} <i class="dash lost"></i>${esc(L("pol.lost"))} <i class="ring"></i>${esc(L("pol.warning"))}</span>`)}
         <div class="ft-controls"><button class="button primary small" data-ft-play>${esc(L("pol.pause"))}</button><button class="button secondary small" data-ft-restart>${esc(L("pol.restart"))}</button>${[180, 360, 720].map((v) => `<button class="button secondary small${v === 360 ? " active" : ""}" data-ft-speed="${v}" aria-pressed="${v === 360}">${v}×</button>`).join("")}</div>
       </div>
       <div class="ft-policies" role="group" aria-label="${esc(L("pol.group"))}">${POLICIES.map((p) => `<button class="ft-policy${p === "S4-T" ? " active" : ""}" data-ft-policy="${p}" aria-pressed="${p === "S4-T"}" style="--c:${COLOR[p]}">
@@ -415,7 +508,7 @@ const FinalTalk = (() => {
     const pols = ["S2", "S3", "S4-P", "S4-T", "S5"];
     const peak = pols.map((p) => Math.max(...pick(site, prof, p).map((r) => (r.peakBytes || 0) / 4)));
     const max = Math.max(...peak);
-    return `<div class="ft-wh"><div class="ft-row ft-axrow"><span></span><span>${esc(L("ax.lines"))}</span><span></span></div>${pols.map((p, i) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(peak[i], max * 1.05, COLOR[p], `${num(peak[i])}`)}<span></span></div>`).join("")}</div>`;
+    return `<div class="ft-wh ft-mem"><div class="ft-row ft-axrow"><span></span><span>${esc(L("ax.lines"))}</span><span></span></div>${pols.map((p, i) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(peak[i], max * 1.05, COLOR[p], `${num(peak[i])} · ${num(4 * peak[i])} B`)}<span></span></div>`).join("")}</div>`;
   }
 
   function results1() {
@@ -461,7 +554,7 @@ const FinalTalk = (() => {
       ${["S2", "S4-P", "S4-T"].map((p) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(n(p), 75, COLOR[p], `${n(p)}/75`)}</div>`).join("")}`;
   }
   function results2() {
-    const pairs = [["complete", "75/75", "73/75"], ["time", "", "+15 min"], ["energy", "", `+${num(1.3, 1)} kWh`], ["queue", `133 ${L("hud.passes")}`, `70 ${L("hud.passes")}`]];
+    const pairs = [["complete", "75/75", "73/75"], ["time", "", "+15 min"], ["energy", "", `+${num(1.3, 1)} kWh`], ["queue", `133 ${L("hud.passes")} · 532 B`, `70 ${L("hud.passes")} · 280 B`]];
     return `${head("r2")}<div class="ft-two reveal">
       <section class="ft-panel">
         <p class="ft-rq">${esc(L("r2.rq2"))}</p>
@@ -552,11 +645,6 @@ const FinalTalk = (() => {
       if (!el) return;
       const m = scene.m, done = m.finish.filter((f) => f[0] <= t).length;
       const out = m.outages.filter((o) => o[0] <= t).length;
-      const cut = el.parentElement.querySelector("[data-ft-cut]"), clips = scene.clips();
-      if (cut) {
-        const text = clips ? `${scene.clip + 1}/${clips.length} · ${L("cut." + clips[scene.clip][2])}` : "";
-        if (cut.textContent !== text) { cut.textContent = text; cut.classList.remove("ft-cut-in"); void cut.offsetWidth; cut.classList.add("ft-cut-in"); }
-      }
       el.innerHTML = `${policyLabel ? `<b>${esc(scene.policy)}</b> · ` : ""}${hm(t)} h · ${done}/${m.passes[1]} ${esc(L("hud.passes"))} · ${out} ${esc(L("hud.outages"))}`;
     };
   }
@@ -575,7 +663,7 @@ const FinalTalk = (() => {
           else if (id === "questions") addScene(new Scene(canvas, "S4-T", { speed: 520, fit: "cover", trail: 420, boatScale: 1.15, still: 15000 }));
           else if (id === "problem") addScene(new Scene(canvas, "S2", { speed: 420, trail: 300, onTick: hud(h, false), still: 7900 }));
           else if (id === "policy") {
-            policyScene = addScene(new Scene(canvas, "S4-T", { speed: 360, loop: false, trail: 300, clips: CLIPS, onTick: hud(h, true), onEnd: () => syncPlay(root) }));
+            policyScene = addScene(new Scene(canvas, "S4-T", { speed: 360, loop: false, trail: 300, clips: CLIPS, note: root.querySelector("[data-ft-note]"), onTick: hud(h, true), onEnd: () => syncPlay(root) }));
             for (const p of POLICIES) { const o = root.querySelector(`[data-ft-outcome="${p}"]`); if (o) o.innerHTML = outcome(p); }
           }
         }
@@ -608,8 +696,38 @@ const FinalTalk = (() => {
     }));
   }
 
+  // Printable copy of the whole deck: one 16:9 sheet per slide, maps frozen at a fixed recorded
+  // moment, charts on their default tabs. The caller makes the container visible, then prints.
+  const STILL = { cover: ["S3", 9000], questions: ["S4-T", 15000], problem: ["S2", 7900] };
+  async function printSheets(container, event) {
+    await load(); await loadRows();
+    const saved = { ...tabState };
+    for (const k of Object.keys(tabState)) delete tabState[k];
+    const pad = (n) => String(n).padStart(2, "0");
+    container.innerHTML = SLIDES.map((key, i) => `<section class="deck ft-deck ft-sheet"><div class="deck-head"><span class="wordmark">USV·PAC</span><span class="deck-section">${esc(L("section." + key))}</span><span class="deck-count mono">${pad(i + 1)} / ${pad(SLIDES.length)}</span></div><div class="deck-body${key === "cover" || key === "questions" ? " ft-full" : ""}" data-ft-sheet="${key}">${RENDER[key](event)}</div></section>`).join("");
+    for (const body of container.querySelectorAll("[data-ft-sheet]")) {
+      const key = body.dataset.ftSheet;
+      for (const canvas of body.querySelectorAll("[data-ft-scene]")) {
+        const id = canvas.dataset.ftScene, h = body.querySelector(`[data-ft-hud="${id}"]`);
+        const fit = id === "cover" || id === "questions" ? { fit: "cover", trail: 420, boatScale: 1.2 } : { trail: 300 };
+        const [policy, t] = STILL[id] || ["S4-T", data.missions["S4-T"].end_s];
+        const scene = addScene(new Scene(canvas, policy, { ...fit, autoplay: false, loop: false, onTick: id === "policy" || id === "problem" ? hud(h, id === "policy") : null }));
+        scene.seek(t); scene.draw();
+      }
+      if (key === "strategies") for (const p of POLICIES) { const o = body.querySelector(`[data-ft-outcome="${p}"]`); if (o) o.innerHTML = outcome(p); }
+      if (key === "results1" || key === "results2") {
+        const e = body.querySelector('[data-ft-chart="e"]');
+        if (e) e.innerHTML = energyPane(tabState.e);
+        fillCharts(body);
+      }
+    }
+    for (const k of Object.keys(tabState)) delete tabState[k];
+    Object.assign(tabState, saved);
+  }
+
   return {
     slides: SLIDES,
+    printSheets,
     render(key, event) { return RENDER[key](event); },
     mount,
     section: (key) => L("section." + key),
