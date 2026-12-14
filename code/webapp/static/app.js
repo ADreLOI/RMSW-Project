@@ -1433,9 +1433,12 @@ const DECKS = {
 const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const dayLabel = (iso, long = false) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), long ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "short" }); };
 const deckEvents = () => SCHEDULE.filter(e => e.deck).sort((a,b) => (a.versionDate || a.from).localeCompare(b.versionDate || b.from));
+// Only the final presentation is offered in the picker and opened by default; older decks
+// stay reachable through ?deck=<id>.
+const PICKER_DECKS = new Set(["tutor-final"]);
 function defaultDeck(today = isoToday()) {
-  // The next scheduled event that still lies ahead (or is today); afterwards the last one.
-  const events = deckEvents().filter(e => DECKS[e.deck].slides.length);
+  // The next offered event that still lies ahead (or is today); afterwards the last one.
+  const events = deckEvents().filter(e => PICKER_DECKS.has(e.deck) && DECKS[e.deck].slides.length);
   return (events.find((e) => e.to !== null && e.to >= today) ?? events.filter((e) => e.from <= today).at(-1) ?? events[0]).deck;
 }
 const deckSlides = () => DECKS[state.deck].slides;
@@ -1448,8 +1451,6 @@ function chooseDeck(deck) {
   history.replaceState(null, "", url);
   renderSlide();
 }
-// Only the final presentation is offered in the picker; older decks stay reachable through ?deck=<id>.
-const PICKER_DECKS = new Set(["tutor-final"]);
 function renderDeckPicker() {
   const today = isoToday();
   $("deck-picker").innerHTML = deckEvents().filter((e) => PICKER_DECKS.has(e.deck) || e.deck === state.deck).map((e) => {
@@ -2168,6 +2169,7 @@ function renderSlide() {
   notice.hidden = showSlides;
   notice.textContent = t(empty ? "pres.empty" : "pres.waitForData");
   $("seminar-pdf").hidden = state.deck !== "seminar";
+  $("deck-pdf").hidden = state.deck !== "tutor-final";
   for (const control of [$("fullscreen"), $("deck"), $("slide-dots").parentElement, $("view-presentation").querySelector(".footnote")]) {
     control.hidden = !showSlides;
   }
@@ -2379,8 +2381,11 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && state.presentationFocus) exitPresentationFocus();
   if (state.view === "presentation" && deckSlides().length && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
     event.preventDefault();
-    state.slide = Math.min(deckSlides().length - 1, Math.max(0, state.slide + (event.key === "ArrowRight" ? 1 : -1)));
+    const dir = event.key === "ArrowRight" ? 1 : -1;
+    if (state.deck === "tutor-final" && FinalTalk.stepPolicy($("slide-content"), dir)) return;
+    state.slide = Math.min(deckSlides().length - 1, Math.max(0, state.slide + dir));
     renderSlide();
+    if (dir < 0 && state.deck === "tutor-final") FinalTalk.lastPolicy($("slide-content"));
   }
 });
 function setupChanged() {
@@ -2428,6 +2433,40 @@ $("fullscreen").addEventListener("click", () => {
   $("deck").requestFullscreen?.().catch(() => {});
 });
 $("exit-presentation").addEventListener("click", exitPresentationFocus);
+// Final deck: lay out every slide as a printed sheet, then open the print dialog ("Save as PDF").
+async function prepareDeckPrint() {
+  const root = document.documentElement;
+  root.dataset.deckPrint = "preparing";
+  await FinalTalk.printSheets($("deck-print"), SCHEDULE.find((e) => e.deck === "tutor-final"));
+  await document.fonts.ready;
+  await new Promise((r) => setTimeout(r, 700));
+  root.dataset.deckPrint = "ready";
+}
+$("deck-pdf").addEventListener("click", () => {
+  // The PDF is built ahead of time by code/webapp/scripts/export_final_deck_pdf.py (one screenshot
+  // per slide), so the download looks exactly like the slides on screen in every browser.
+  const lang = document.documentElement.lang === "it" ? "it" : "en";
+  const link = Object.assign(document.createElement("a"), { href: `final-talk/II2202-final-presentation-${lang}.pdf`, download: `II2202-final-presentation-${lang}.pdf` });
+  document.body.append(link);
+  link.click();
+  link.remove();
+});
+// ?print=tutor-final lays the sheets out on load, for a headless browser's print-to-PDF.
+if (new URLSearchParams(location.search).get("print") === "tutor-final") {
+  // Export hook for scripts/export_final_deck_pdf: ?print=tutor-final&sheet=N pins one sheet to the
+  // top-left corner of the window so a 1152 × 648 screenshot captures exactly that slide.
+  const sheet = Number(new URLSearchParams(location.search).get("sheet"));
+  prepareDeckPrint().then(() => {
+    if (!sheet) return;
+    document.querySelectorAll("#deck-print .ft-sheet").forEach((el, i) => { el.style.display = i === sheet - 1 ? "" : "none"; });
+    Object.assign($("deck-print").style, { position: "fixed", left: "0", top: "0", zIndex: "99999", background: "#fff" });
+  }).catch((e) => console.error(e));
+}
+addEventListener("afterprint", () => {
+  if (!document.documentElement.dataset.deckPrint) return;
+  delete document.documentElement.dataset.deckPrint;
+  $("deck-print").innerHTML = "";
+});
 document.addEventListener("fullscreenchange", () => {
   if (document.fullscreenElement) state.nativeFullscreen = true;
   else if (state.nativeFullscreen) { state.nativeFullscreen = false; presentationFocus(false); }

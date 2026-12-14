@@ -8,6 +8,24 @@ const FinalTalk = (() => {
   const POLICIES = ["S1", "S2", "S3", "S4-P", "S4-T", "S5"];
   const COLOR = { S1: "#64748b", S2: "#c2410c", S3: "#a16207", "S4-P": "#7c3aed", "S4-T": "#1d4ed8", S5: "#be185d" };
   const BOAT = ["#d9622b", "#168f89"];
+  // Strategies slide: a short cut of each recorded mission, [from, to, caption key] in
+  // recorded seconds. Times are read from narrows.json (The Narrows, 6 Jul 2026, 2.4 GHz):
+  // S2 and S4-P lose the link at 4333 s and both boats stand still from about 4450 s to 13290 s;
+  // S4-T is warned at 3604 s and 3802 s and keeps working; S3 sails through the outage at
+  // 9907-10657 s; S5 boats close from 188 m to 10 m at 2110-2410 s and again at 3730-3910 s.
+  // The fourth item says what the note points at on the map (see Scene.annotate):
+  // boats = ring each boat, link = the radio line between them, warn = the warned boats,
+  // meet = the meeting of the two boats, gaps = lines still unsurveyed. The fifth is its tone.
+  const CLIPS = {
+    S1: [[5400, 8100, "S1.a", ["boats"], "info"], [25900, 27000, "S1.b", ["gaps"], "bad"]],
+    S2: [[3500, 5600, "S2.a", ["link", "boats"], "bad"], [13100, 13800, "S2.b", ["link"], "good"], [26300, 27000, "S2.c", ["gaps"], "bad"]],
+    S3: [[9750, 10900, "S3.a", ["link", "boats"], "good"], [20000, 20527, "S3.b", ["boats"], "good"]],
+    "S4-P": [[4250, 5600, "S4-P.a", ["link", "boats"], "bad"], [13150, 13650, "S4-P.b", ["warn"], "warn"]],
+    "S4-T": [[3450, 4100, "S4-T.a", ["warn"], "warn"], [4250, 5600, "S4-T.b", ["boats"], "good"], [20100, 20603, "S4-T.c", ["boats"], "good"]],
+    S5: [[2050, 2500, "S5.a", ["meet"], "info"], [3550, 4000, "S5.a", ["meet"], "info"], [24000, 24435, "S5.b", ["boats"], "good"]],
+  };
+  const TONE = { info: "#1d4ed8", good: "#15803d", bad: "#dc2626", warn: "#d97706" };
+  const CUT_HOLD = 1.4; // real seconds the last frame of a clip stays before the cut
   const L = (key, vars) => I18N.t("ft." + key, vars);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const num = (v, d = 0) => Number(v).toLocaleString(I18N.lang === "it" ? "it-IT" : "en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -72,7 +90,14 @@ const FinalTalk = (() => {
       this.m = data.missions[policy];
       this.restart();
     }
-    restart() { this.t = 0; this.painted = 0; this.dirty = true; this.draw(); }
+    clips() { return this.opts.clips?.[this.policy] || null; }
+    restart() {
+      this.clip = 0; this.hold = 0; this.clipT0 = performance.now(); this.slot = null;
+      this.t = this.clips()?.[0][0] ?? 0;
+      this.painted = 0; this.dirty = true; this.draw();
+    }
+    // Jump to recorded time t; the map is repainted from scratch when going back.
+    seek(t) { if (t < this.t) this.dirty = true; this.t = t; }
     resize() {
       const r = this.canvas.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
       if (!r.width) return;
@@ -129,7 +154,16 @@ const FinalTalk = (() => {
       this.pathAt = Math.max(this.pathAt || 0, i);
     }
     step(dt) {
-      if (this.playing && !reduced()) {
+      const clips = this.clips();
+      if (clips && this.playing && !reduced()) {
+        const [, to] = clips[this.clip];
+        if (this.t < to) this.t = Math.min(to, this.t + dt * this.opts.speed);
+        else if ((this.hold += dt) >= CUT_HOLD) {
+          this.hold = 0;
+          if (this.clip + 1 < clips.length) { this.seek(clips[++this.clip][0]); this.clipT0 = performance.now(); this.slot = null; }
+          else { this.clip = 0; this.seek(clips[0][0]); this.clipT0 = performance.now(); this.slot = null; }
+        }
+      } else if (this.playing && !reduced()) {
         this.t += dt * this.opts.speed;
         const end = this.m.end_s;
         if (this.t >= end) {
@@ -179,7 +213,96 @@ const FinalTalk = (() => {
         if (warned) ring(g, p, 15 * d, "rgba(180,83,9,.75)", d);
         boat(g, p, this.heading(now.i, k), BOAT[k], d * (this.opts.boatScale || 1));
       });
+      if (this.opts.note) this.annotate(g, now, t, [p0, p1]);
       this.opts.onTick?.(this, t, now);
+    }
+    // Montage note: a card placed away from the boats, joined by a leader to what it talks about,
+    // which is drawn on the map (rings, the radio line, the meeting, unsurveyed lines).
+    annotate(g, now, t, [p0, p1]) {
+      const clips = this.clips(), note = this.opts.note;
+      if (!clips) { note.hidden = true; return; }
+      const [, , key, targets, tone] = clips[this.clip], color = TONE[tone], d = this.dpr;
+      const text = `${this.clip + 1}/${clips.length}`;
+      if (note.dataset.key !== `${this.policy}/${this.clip}`) {
+        note.dataset.key = `${this.policy}/${this.clip}`;
+        note.innerHTML = `<span class="ft-note-step mono">${text}</span><span>${esc(L("cut." + key))}</span>`;
+        note.style.setProperty("--tone", color);
+        note.hidden = false;
+        note.classList.remove("ft-note-in"); void note.offsetWidth; note.classList.add("ft-note-in");
+      }
+      const a = reduced() ? 1 : Math.min(1, (performance.now() - this.clipT0) / 650), ease = 1 - (1 - a) ** 3;
+      const pulse = reduced() ? 0 : Math.sin(performance.now() / 260);
+      const mid = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+      const avoid = [p0, p1];
+      let anchor = null, reach = 0;
+      g.save();
+      g.lineCap = "round";
+      for (const target of targets) {
+        if (target === "link") {
+          const c = now.contact ? "22,163,74" : "220,38,38";
+          g.strokeStyle = `rgba(${c},${0.22 * ease})`; g.lineWidth = 12 * d;
+          g.beginPath(); g.moveTo(...p0); g.lineTo(p0[0] + (p1[0] - p0[0]) * ease, p0[1] + (p1[1] - p0[1]) * ease); g.stroke();
+          anchor ??= mid; reach ||= 8 * d;
+        } else if (target === "boats" || target === "warn") {
+          const c = target === "warn" ? TONE.warn : color, r = (21 + 1.5 * pulse) * d;
+          for (const p of [p0, p1]) {
+            g.fillStyle = c + "1f"; g.beginPath(); g.arc(...p, r, 0, Math.PI * 2); g.fill();
+            g.strokeStyle = c; g.lineWidth = 2.4 * d;
+            g.beginPath(); g.arc(...p, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ease); g.stroke();
+          }
+          if (!anchor) { anchor = "nearest"; reach = r + 3 * d; }
+        } else if (target === "meet") {
+          const r = Math.max(26 * d, Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 2 + 22 * d);
+          g.strokeStyle = color; g.lineWidth = 2.2 * d; g.setLineDash([6 * d, 5 * d]);
+          g.beginPath(); g.arc(...mid, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ease); g.stroke(); g.setLineDash([]);
+          g.fillStyle = color + "14"; g.beginPath(); g.arc(...mid, r, 0, Math.PI * 2); g.fill();
+          anchor ??= mid; reach ||= r + 3 * d;
+        } else if (target === "gaps") {
+          const done = new Set(this.m.finish.filter((f) => f[0] <= t).map((f) => String(f[2])));
+          const open = Object.entries(data.lines).filter(([id]) => !done.has(id)).map(([, l]) => l.map((q) => this.px(q)));
+          g.strokeStyle = `rgba(220,38,38,${(0.55 + 0.2 * pulse) * ease})`; g.lineWidth = Math.max(3 * d, data.rowGap * this.k);
+          for (const [u, v] of open) { g.beginPath(); g.moveTo(...u); g.lineTo(...v); g.stroke(); }
+          if (open.length && !anchor) {
+            const c = open.map(([u, v]) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2]);
+            anchor = [c.reduce((s, q) => s + q[0], 0) / c.length, c.reduce((s, q) => s + q[1], 0) / c.length];
+            reach = 6 * d; avoid.push(...c);
+          }
+        }
+      }
+      // Place the card in the free corner farthest from the boats and the target; keep it there
+      // unless a boat comes close, so it does not jump around.
+      const W = this.canvas.width, H = this.canvas.height, bw = note.offsetWidth * d, bh = note.offsetHeight * d, pad = 10 * d;
+      const top = 40 * d, bottom = H - 44 * d - bh;
+      const slots = [[pad, top], [W - bw - pad, top], [pad, (H - bh) / 2], [W - bw - pad, (H - bh) / 2], [W - bw - pad, bottom], [(W - bw) / 2, bottom], [(W - bw) / 2, top]];
+      const clear = ([x, y]) => Math.min(...[...avoid, Array.isArray(anchor) ? anchor : null].filter(Boolean).map(([px, py]) => Math.hypot(Math.max(x - px, 0, px - x - bw), Math.max(y - py, 0, py - y - bh))));
+      if (this.slot == null || clear(slots[this.slot]) < 34 * d) {
+        let best = 0;
+        slots.forEach((q, i) => { if (clear(q) > clear(slots[best])) best = i; });
+        this.slot = best;
+      }
+      const [bx, by] = slots[this.slot];
+      note.style.transform = `translate(${bx / d}px, ${by / d}px)`;
+      // Rings on both boats: the leader goes to the boat nearer the card, so it never crosses the other.
+      if (anchor === "nearest") anchor = [p0, p1].sort((u, v) => Math.hypot(u[0] - bx - bw / 2, u[1] - by - bh / 2) - Math.hypot(v[0] - bx - bw / 2, v[1] - by - bh / 2))[0];
+      if (anchor) {
+        // Leader from the nearest point of the card to the edge of the highlighted target.
+        const sx = Math.max(bx, Math.min(anchor[0], bx + bw)), sy = Math.max(by, Math.min(anchor[1], by + bh));
+        const dx = anchor[0] - sx, dy = anchor[1] - sy, len = Math.hypot(dx, dy);
+        if (len > reach + 12 * d) {
+          const ux = dx / len, uy = dy / len, ex = anchor[0] - ux * reach, ey = anchor[1] - uy * reach;
+          const fx = sx + (ex - sx) * ease, fy = sy + (ey - sy) * ease;
+          g.strokeStyle = "rgba(255,255,255,.9)"; g.lineWidth = 4.5 * d;
+          g.beginPath(); g.moveTo(sx, sy); g.lineTo(fx, fy); g.stroke();
+          g.strokeStyle = color; g.lineWidth = 2 * d;
+          g.beginPath(); g.moveTo(sx, sy); g.lineTo(fx, fy); g.stroke();
+          if (ease > 0.95) {
+            const h = 9 * d, w = 5 * d;
+            g.fillStyle = color; g.beginPath();
+            g.moveTo(ex, ey); g.lineTo(ex - ux * h - uy * w, ey - uy * h + ux * w); g.lineTo(ex - ux * h + uy * w, ey - uy * h - ux * w); g.closePath(); g.fill();
+          }
+        }
+      }
+      g.restore();
     }
   }
   function ring(g, [x, y], r, color, d) {
@@ -274,10 +397,10 @@ const FinalTalk = (() => {
   }
   function strategies() {
     return `${head("pol")}<div class="ft-sim reveal">
-      <div>${mapBox("policy", "", `<span class="ft-legend on-map"><i style="background:${BOAT[0]}"></i>USV 1 <i style="background:${BOAT[1]}"></i>USV 2 <i class="dash ok"></i>${esc(L("pol.contact"))} <i class="dash lost"></i>${esc(L("pol.lost"))} <i class="ring"></i>${esc(L("pol.warning"))}</span>`)}
-        <div class="ft-controls"><button class="button primary small" data-ft-play>${esc(L("pol.pause"))}</button><button class="button secondary small" data-ft-restart>${esc(L("pol.restart"))}</button>${[180, 360, 720].map((v) => `<button class="button secondary small${v === 360 ? " active" : ""}" data-ft-speed="${v}" aria-pressed="${v === 360}">${v}×</button>`).join("")}</div>
+      <div>${mapBox("policy", "", `<p class="ft-note" data-ft-note aria-live="polite" hidden></p><span class="ft-legend on-map"><i style="background:${BOAT[0]}"></i>USV 1 <i style="background:${BOAT[1]}"></i>USV 2 <i class="dash ok"></i>${esc(L("pol.contact"))} <i class="dash lost"></i>${esc(L("pol.lost"))} <i class="ring"></i>${esc(L("pol.warning"))}</span>`)}
+        <div class="ft-controls"><button class="button primary small" data-ft-play>${esc(L("pol.pause"))}</button></div>
       </div>
-      <div class="ft-policies" role="group" aria-label="${esc(L("pol.group"))}">${POLICIES.map((p) => `<button class="ft-policy${p === "S4-T" ? " active" : ""}" data-ft-policy="${p}" aria-pressed="${p === "S4-T"}" style="--c:${COLOR[p]}">
+      <div class="ft-policies" role="group" aria-label="${esc(L("pol.group"))}">${POLICIES.map((p) => `<button class="ft-policy${p === "S1" ? " active" : ""}" data-ft-policy="${p}" aria-pressed="${p === "S1"}" style="--c:${COLOR[p]}">
           <span class="ft-code mono">${p}</span>
           <span class="ft-pbody"><span class="ft-pname"><b>${esc(L(`pol.${p}.name`))}</b>${POLICY_REF[p].map((r) => REF[r]).join("")}</span><small>${esc(L(`pol.${p}.rule`))}</small></span>
           <span class="ft-outcome mono" data-ft-outcome="${p}"></span>
@@ -307,13 +430,17 @@ const FinalTalk = (() => {
   const chartBox = (id) => `<div class="ft-chart" data-ft-chart="${id}"><p class="ft-chart-wait">…</p></div>`;
 
   // Share of the 75 dates with full coverage by elapsed time (one step per date).
+  // Axis names: y title rotated along the left edge, x title centred under the tick labels.
+  const axes = (W, H, l, r, t, b, xTitle, yTitle) =>
+    `<text x="${(l + W - r) / 2}" y="${H - 6}" text-anchor="middle" class="ax-t">${esc(xTitle)}</text>` +
+    `<text transform="translate(14 ${(t + H - b) / 2}) rotate(-90)" text-anchor="middle" class="ax-t">${esc(yTitle)}</text>`;
   function curveChart(site, prof, policies) {
-    const W = 520, H = 250, l = 44, r = 14, t = 14, b = 34;
+    const W = 520, H = 270, l = 70, r = 14, t = 14, b = 52;
     const all = rows.rows.filter((q) => q.site === site && done(q)).map((q) => q.full);
     const minH = Math.max(0, Math.floor(Math.min(...all) / 1800) / 2 - 0.5), maxH = site === "rainsford" ? Math.ceil(Math.max(...all) / 1800) / 2 : 7.5;
     const x = (s) => l + ((Math.min(Math.max(s, minH * 3600), maxH * 3600) - minH * 3600) / ((maxH - minH) * 3600)) * (W - l - r), y = (f) => t + (1 - f) * (H - t - b);
     let g = "";
-    for (let h = minH; h <= maxH + 1e-9; h += 0.5) g += `<line x1="${x(h * 3600)}" x2="${x(h * 3600)}" y1="${t}" y2="${H - b}" class="grid"/><text x="${x(h * 3600)}" y="${H - b + 16}" text-anchor="middle">${hm(h * 3600)}</text>`;
+    for (let h = minH; h <= maxH + 1e-9; h += 0.5) g += `<line x1="${x(h * 3600)}" x2="${x(h * 3600)}" y1="${t}" y2="${H - b}" class="grid"/><text x="${x(h * 3600)}" y="${H - b + 16}" text-anchor="${h === minH ? "start" : h >= maxH - 1e-9 ? "end" : "middle"}">${hm(h * 3600)}</text>`;
     for (const f of [0, .25, .5, .75, 1]) g += `<line x1="${l}" x2="${W - r}" y1="${y(f)}" y2="${y(f)}" class="grid"/><text x="${l - 6}" y="${y(f) + 4}" text-anchor="end">${f * 100}%</text>`;
     if (site !== "rainsford") g += `<line x1="${x(27000)}" x2="${x(27000)}" y1="${t}" y2="${H - b}" class="limit"/><text x="${x(27000) - 4}" y="${H - b - 6}" text-anchor="end" class="limit-t">450 min</text>`;
     const legend = [];
@@ -325,6 +452,7 @@ const FinalTalk = (() => {
       g += `<path d="${d}" fill="none" stroke="${COLOR[p]}" stroke-width="${p === "S4-T" ? 3 : p === "S2" ? 4.5 : 2}" stroke-opacity="${p === "S2" ? 0.5 : 1}" ${p === "S4-P" ? 'stroke-dasharray="6 4"' : ""} class="ft-draw"/>`;
       legend.push(`<span><i style="background:${COLOR[p]}"></i>${p} <b class="mono">${ts.length}/75</b></span>`);
     });
+    g += axes(W, H, l, r, t, b, L("ax.elapsed"), L("ax.share"));
     return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.curve"))}">${g}</svg><div class="ft-key">${legend.join("")}</div>`;
   }
   // Per-date difference in time to full coverage, S4-T minus S2, on dates both completed.
@@ -333,39 +461,54 @@ const FinalTalk = (() => {
     const byDate = new Map(c.map((r) => [r.date, r]));
     const diff = a.filter((r) => done(r) && byDate.has(r.date) && done(byDate.get(r.date))).map((r) => (r.full - byDate.get(r.date).full) / 60).sort((p, q) => p - q);
     if (!diff.length) return `<p class="ft-chart-wait">—</p>`;
-    const W = 520, H = 250, l = 44, r = 14, t = 14, b = 34;
+    const W = 520, H = 270, l = 70, r = 14, t = 14, b = 34;
     const lo = Math.min(-40, Math.floor(Math.min(...diff) / 20) * 20), hi = Math.max(20, Math.ceil(Math.max(...diff) / 20) * 20);
     const x = (i) => l + ((i + 0.5) / diff.length) * (W - l - r), y = (v) => t + ((hi - v) / (hi - lo)) * (H - t - b);
     let g = "";
     for (let v = lo; v <= hi; v += 10) if (v % 20 === 0) g += `<line x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? "zero" : "grid"}"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${v > 0 ? "+" : ""}${v}</text>`;
     diff.forEach((v, i) => { g += `<rect x="${x(i) - 2.4}" width="4.8" y="${Math.min(y(0), y(v))}" height="${Math.max(1.2, Math.abs(y(v) - y(0)))}" fill="${v < 0 ? COLOR["S4-T"] : v > 0 ? COLOR.S2 : "#94a3b8"}" class="ft-pop" style="--d:${i * 8}ms"/>`; });
     const mean = diff.reduce((s, v) => s + v, 0) / diff.length;
-    g += `<line x1="${l}" x2="${W - r}" y1="${y(mean)}" y2="${y(mean)}" class="mean"/><text x="${l + 6}" y="${y(mean) + 14}" class="mean-t">${esc(L("ch.mean"))} ${num(mean, 2)} min</text>`;
+    // Dates are sorted, so bars below zero sit on the left and bars above it on the right:
+    // the mean label goes on the side where its half of the chart is empty.
+    g += `<line x1="${l}" x2="${W - r}" y1="${y(mean)}" y2="${y(mean)}" class="mean"/><text x="${mean < 0 ? W - r - 4 : l + 6}" y="${mean < 0 ? y(mean) + 18 : y(mean) - 7}" text-anchor="${mean < 0 ? "end" : "start"}" class="mean-t">${esc(L("ch.mean"))} ${num(mean, 2)} min</text>`;
     const less = diff.filter((v) => v < 0).length, tie = diff.filter((v) => v === 0).length, more = diff.length - less - tie;
-    return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.paired"))}">${g}<text x="${l}" y="${H - 12}" class="ax">${esc(L("ch.dates", { n: diff.length }))}</text><text x="${W - r}" y="${H - 12}" text-anchor="end" class="ax">min</text></svg>
+    return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.paired"))}">${g}${axes(W, H, l, r, t, b, L("ax.dates", { n: diff.length }), L("ax.diff"))}</svg>
       <div class="ft-key"><span><i style="background:${COLOR["S4-T"]}"></i>${esc(L("ch.faster"))} <b class="mono">${less}</b></span><span><i style="background:#94a3b8"></i>${esc(L("ch.tie"))} <b class="mono">${tie}</b></span><span><i style="background:${COLOR.S2}"></i>${esc(L("ch.slower"))} <b class="mono">${more}</b></span></div>`;
   }
-  // Warning notice: matched lead times of both predictors on the fixed routes.
-  function leadChart(site, prof) {
-    const refs = rows.references.filter((r) => r.site === site && r.profile === prof);
-    const W = 520, H = 220, l = 44, r = 14, t = 14, b = 34, bins = [1, 2, 3, 4, 5];
-    const count = (k) => bins.map((s) => refs.reduce((n, ref) => n + (ref.scores[k]?.lead_s || []).filter((v) => Math.round(v) === s).length, 0));
-    const m = count("motion"), p = count("persistence"), max = Math.max(1, ...m, ...p);
-    const bw = (W - l - r) / bins.length, y = (v) => t + (1 - v / max) * (H - t - b);
-    let g = "";
-    for (const f of [0, .5, 1]) g += `<line x1="${l}" x2="${W - r}" y1="${y(max * f)}" y2="${y(max * f)}" class="grid"/><text x="${l - 6}" y="${y(max * f) + 4}" text-anchor="end">${Math.round(max * f)}</text>`;
-    bins.forEach((s, i) => {
-      const x0 = l + i * bw;
-      g += `<rect x="${x0 + bw * .14}" width="${bw * .34}" y="${y(p[i])}" height="${H - b - y(p[i])}" fill="${COLOR["S4-P"]}" class="ft-grow-y"/><rect x="${x0 + bw * .52}" width="${bw * .34}" y="${y(m[i])}" height="${H - b - y(m[i])}" fill="${COLOR["S4-T"]}" class="ft-grow-y"/><text x="${x0 + bw / 2}" y="${H - b + 16}" text-anchor="middle">${s} s</text>`;
-    });
-    return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.lead"))}">${g}</svg><div class="ft-key"><span><i style="background:${COLOR["S4-P"]}"></i>S4-P</span><span><i style="background:${COLOR["S4-T"]}"></i>S4-T</span><span>${esc(L("ch.leadKey"))}</span></div>`;
+  // RQ3 trade-off: one point per predictor and scenario. x = share of issued warnings not
+  // followed by an outage; y = share of outages that a warning announced. Counts are the
+  // report's (WARN below, the same sums as coastal-review/primary.json references); the
+  // predictors ran at one fixed setting each, so there is one point, not a curve.
+  const SHAPE = ["circle", "square", "triangle", "diamond"];
+  function marker(shape, x, y, color) {
+    const s = 7;
+    if (shape === "circle") return `<circle cx="${x}" cy="${y}" r="${s}" fill="${color}"/>`;
+    if (shape === "square") return `<rect x="${x - s * .85}" y="${y - s * .85}" width="${s * 1.7}" height="${s * 1.7}" fill="${color}"/>`;
+    if (shape === "triangle") return `<polygon points="${x},${y - s * 1.1} ${x + s},${y + s * .75} ${x - s},${y + s * .75}" fill="${color}"/>`;
+    return `<polygon points="${x},${y - s * 1.15} ${x + s * 1.05},${y} ${x},${y + s * 1.15} ${x - s * 1.05},${y}" fill="${color}"/>`;
   }
-  // Peak bytes of waiting line identifiers (largest over 75 dates).
+  function markerKey(shape) { return `<svg class="ft-mk" viewBox="-9 -9 18 18" aria-hidden="true">${marker(shape, 0, 0, "#64748b")}</svg>`; }
+  function warnScatter() {
+    const W = 520, H = 270, l = 70, r = 16, t = 14, b = 52, xMax = 0.5;
+    const x = (v) => l + (v / xMax) * (W - l - r), y = (v) => t + (1 - v) * (H - t - b);
+    let g = `<rect x="${x(0)}" y="${y(1)}" width="${x(0.1) - x(0)}" height="${y(0.8) - y(1)}" class="ideal"/><text x="${x(0) + 6}" y="${y(1) + 16}" class="ideal-t">${esc(L("ax.ideal"))}</text>`;
+    for (let v = 0; v <= xMax + 1e-9; v += 0.1) g += `<line x1="${x(v)}" x2="${x(v)}" y1="${t}" y2="${H - b}" class="grid"/><text x="${x(v)}" y="${H - b + 16}" text-anchor="${v === 0 ? "start" : v >= xMax - 1e-9 ? "end" : "middle"}">${Math.round(v * 100)}%</text>`;
+    for (const v of [0, .25, .5, .75, 1]) g += `<line x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+    WARN.forEach((w, i) => {
+      for (const [p, [hit, out, fal, iss]] of [["S4-P", w.P], ["S4-T", w.T]]) {
+        g += `<g class="ft-pt"><title>${esc(`${p} · ${w.label}: ${num((100 * hit) / out, 1)}% / ${num((100 * fal) / iss, 1)}%`)}</title>${marker(SHAPE[i], x(fal / iss), y(hit / out), COLOR[p])}</g>`;
+      }
+    });
+    g += axes(W, H, l, r, t, b, L("ax.false"), L("ax.caught"));
+    return `<svg viewBox="0 0 ${W} ${H}" class="ft-svg" role="img" aria-label="${esc(L("ch.scatter"))}">${g}</svg>
+      <div class="ft-key"><span><i style="background:${COLOR["S4-P"]}"></i>S4-P</span><span><i style="background:${COLOR["S4-T"]}"></i>S4-T</span>${WARN.map((w, i) => `<span>${markerKey(SHAPE[i])}${esc(w.label)}</span>`).join("")}</div>`;
+  }
+  // Longest queue over 75 dates, in survey lines held by one boat (each line ID is 4 bytes).
   function memoryChart(site, prof) {
     const pols = ["S2", "S3", "S4-P", "S4-T", "S5"];
-    const peak = pols.map((p) => Math.max(...pick(site, prof, p).map((r) => r.peakBytes || 0)));
+    const peak = pols.map((p) => Math.max(...pick(site, prof, p).map((r) => (r.peakBytes || 0) / 4)));
     const max = Math.max(...peak);
-    return `<div class="ft-wh">${pols.map((p, i) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(peak[i], max * 1.05, COLOR[p], `${peak[i]} B`)}<span></span></div>`).join("")}</div>`;
+    return `<div class="ft-wh ft-mem"><div class="ft-row ft-axrow"><span></span><span>${esc(L("ax.lines"))}</span><span></span></div>${pols.map((p, i) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(peak[i], max * 1.05, COLOR[p], `${num(peak[i])} | ${num(4 * peak[i])} B`)}<span></span></div>`).join("")}</div>`;
   }
 
   function results1() {
@@ -380,8 +523,8 @@ const FinalTalk = (() => {
       </section>
       <section class="ft-panel">
         <p class="ft-rq">${esc(L("r1.rq3"))}</p>
-        ${tabs("r3", [["rates", L("tab.rates")], ["lead", L("tab.lead")]])}
-        <div class="ft-chips">${WARN.map((w, i) => `<button class="ft-chip${(tabState.r3s ?? 2) === i ? " active" : ""}" data-ft-scen="r3s" data-ft-i="${i}">${esc(w.label)}</button>`).join("")}</div>
+        ${tabs("r3", [["scatter", L("tab.scatter")], ["rates", L("tab.counts3")]])}
+        <div class="ft-chips" data-ft-chips="r3s">${WARN.map((w, i) => `<button class="ft-chip${(tabState.r3s ?? 2) === i ? " active" : ""}" data-ft-scen="r3s" data-ft-i="${i}">${esc(w.label)}</button>`).join("")}</div>
         ${chartBox("r3")}
         <p class="ft-take small">${esc(L("r1.take3"))}</p>
       </section>
@@ -395,9 +538,10 @@ const FinalTalk = (() => {
   ];
   function warnBox(i) {
     const w = WARN[i];
+    // Each cell: share and count on one line, its own bar directly underneath.
+    const cell = (a, n, color) => `<div class="ft-wcell"><span class="ft-wv mono"><b>${num((100 * a) / n, 0)}%</b> <small>${num(a)}/${num(n)}</small></span><span class="ft-bar"><i style="width:${(100 * a) / n}%;background:${color}"></i></span></div>`;
     const row = (p, [hit, out, fal, iss, lead]) => `<div class="ft-wrow"><span class="ft-code mono" style="color:${COLOR[p]}">${p}</span>
-      <div>${bar(hit, out, COLOR[p], `${num((100 * hit) / out, 0)}%`)}<small class="mono">${num(hit)}/${num(out)}</small></div>
-      <div>${bar(fal, iss, "#b45309", `${num((100 * fal) / iss, 0)}%`)}<small class="mono">${num(fal)}/${num(iss)}</small></div>
+      ${cell(hit, out, COLOR[p])}${cell(fal, iss, "#b45309")}
       <div class="ft-lead mono">${num(lead, 1)} s</div></div>`;
     return `<div class="ft-wtable"><div class="ft-whead mono"><span></span><span>${esc(L("r1.detected"))}</span><span>${esc(L("r1.false"))}</span><span>${esc(L("r1.lead"))}</span></div>${row("S4-P", w.P)}${row("S4-T", w.T)}</div>`;
   }
@@ -406,10 +550,11 @@ const FinalTalk = (() => {
     const n = (p) => pick(site, prof, p).filter(done).length;
     const empty = (p) => pick(site, prof, p).filter((r) => r.no_pass_offline > 0).length;
     return `<div class="ft-heroes two"><div><strong>${n("S2")} → ${n("S4-T")}</strong><span>${esc(L("r1.h1b"))}</span></div><div><strong>${empty("S2")} → ${empty("S4-T")}</strong><span>${esc(L("r1.h3"))}</span></div></div>
+      <div class="ft-row ft-axrow"><span></span><span>${esc(L("r1.bars"))}</span><span></span></div>
       ${["S2", "S4-P", "S4-T"].map((p) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(n(p), 75, COLOR[p], `${n(p)}/75`)}</div>`).join("")}`;
   }
   function results2() {
-    const pairs = [["complete", "75/75", "73/75"], ["time", "", "+15 min"], ["energy", "", "+1.3 kWh"], ["queue", "532 B", "280 B"]];
+    const pairs = [["complete", "75/75", "73/75"], ["time", "", "+15 min"], ["energy", "", `+${num(1.3, 1)} kWh`], ["queue", "532 B", "280 B"]];
     return `${head("r2")}<div class="ft-two reveal">
       <section class="ft-panel">
         <p class="ft-rq">${esc(L("r2.rq2"))}</p>
@@ -430,11 +575,15 @@ const FinalTalk = (() => {
   function energyPane(which) {
     if (which === "split") {
       const parts = [["prop", 30.39, "#334155"], ["sonar", 0.617, "#0e7490"], ["comm", 0.114, "#2670df"]], total = 31.12;
+      // Shares in tenths of a percent, rounded by largest remainder so that they add up to 100.0%.
+      const sum = parts.reduce((a, [, v]) => a + v, 0), raw = parts.map(([, v]) => (1000 * v) / sum);
+      const share = raw.map(Math.floor);
+      raw.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]).slice(0, 1000 - share.reduce((a, b) => a + b, 0)).forEach(([, i]) => share[i]++);
       return `<p class="ft-sub">${esc(L("r2.split"))}</p><div class="ft-stack big">${parts.map(([k, v, c]) => `<i style="flex:${Math.max(v / total, 0.012)};background:${c}" title="${esc(L("r2.part." + k))}"></i>`).join("")}</div>
-        <div class="ft-stack-key">${parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${esc(L("r2.part." + k))} <b class="mono">${num(v, 2)} kWh · ${num((100 * v) / total, v < 0.2 ? 1 : 0)}%</b></span>`).join("")}</div>`;
+        <div class="ft-stack-key">${parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${esc(L("r2.part." + k))} <b class="mono">${num(v, 2)} kWh · ${num(share[parts.findIndex((q) => q[0] === k)] / 10, 1)}%</b></span>`).join("")}</div>`;
     }
     const wh = [["S1", 895.8, 0], ["S2", 715.7, 58], ["S3", 676.5, 75], ["S4-P", 716.2, 58], ["S4-T", 703.2, 73], ["S5", 804.7, 75, "802–807"]];
-    return `<div class="ft-wh">${wh.map(([p, v, c, label]) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(v, 900, COLOR[p], label || num(v, 0))}<span class="ft-done mono">${c}/75</span></div>`).join("")}</div><p class="ft-foot">${esc(L("r2.whKey"))}</p>`;
+    return `<div class="ft-wh"><div class="ft-row ft-axrow"><span></span><span>${esc(L("ax.wh"))}</span><span></span><span>${esc(L("ax.full"))}</span></div>${wh.map(([p, v, c, label]) => `<div class="ft-row"><span class="mono" style="color:${COLOR[p]}">${p}</span>${bar(v, 900, COLOR[p], label || num(v, 0))}<span class="ft-done mono">${c}/75</span></div>`).join("")}</div><p class="ft-foot">${esc(L("r2.whKey"))}</p>`;
   }
   function fillCharts(root) {
     const put = (id, html) => { const el = root.querySelector(`[data-ft-chart="${id}"]`); if (el) el.innerHTML = html; };
@@ -445,7 +594,9 @@ const FinalTalk = (() => {
     }
     if (root.querySelector('[data-ft-chart="r3"]')) {
       const w = WARN[tabState.r3s ?? 2];
-      put("r3", tabState.r3 === "lead" ? leadChart(w.site, w.prof) : warnBox(tabState.r3s ?? 2));
+      const chips = root.querySelector('[data-ft-chips="r3s"]');
+      if (chips) chips.hidden = tabState.r3 !== "rates";
+      put("r3", tabState.r3 === "rates" ? warnBox(tabState.r3s ?? 2) : warnScatter());
     }
     if (root.querySelector('[data-ft-chart="r2"]')) {
       const table = root.querySelector("[data-ft-table]"), mode = tabState.r2;
@@ -512,7 +663,8 @@ const FinalTalk = (() => {
           else if (id === "questions") addScene(new Scene(canvas, "S4-T", { speed: 520, fit: "cover", trail: 420, boatScale: 1.15, still: 15000 }));
           else if (id === "problem") addScene(new Scene(canvas, "S2", { speed: 420, trail: 300, onTick: hud(h, false), still: 7900 }));
           else if (id === "policy") {
-            policyScene = addScene(new Scene(canvas, "S4-T", { speed: 360, loop: false, trail: 300, onTick: hud(h, true), onEnd: () => syncPlay(root) }));
+            const chosen = root.querySelector("[data-ft-policy].active")?.dataset.ftPolicy || "S1";
+            policyScene = addScene(new Scene(canvas, chosen, { speed: 360, loop: false, trail: 300, clips: CLIPS, note: root.querySelector("[data-ft-note]"), onTick: hud(h, true), onEnd: () => syncPlay(root) }));
             for (const p of POLICIES) { const o = root.querySelector(`[data-ft-outcome="${p}"]`); if (o) o.innerHTML = outcome(p); }
           }
         }
@@ -528,13 +680,14 @@ const FinalTalk = (() => {
   function wireStrategies(root) {
     root.querySelectorAll("[data-ft-policy]").forEach((b) => b.addEventListener("click", () => {
       root.querySelectorAll("[data-ft-policy]").forEach((x) => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-pressed", String(on)); });
-      if (!policyScene) return;
+      if (!policyScene?.canvas.isConnected) return;
       policyScene.setPolicy(b.dataset.ftPolicy);
       policyScene.playing = true; syncPlay(root);
     }));
     root.querySelector("[data-ft-play]")?.addEventListener("click", () => {
       if (!policyScene) return;
-      if (policyScene.t >= policyScene.m.end_s) policyScene.restart();
+      const c = policyScene.clips();
+      if (c ? !policyScene.playing && policyScene.clip === c.length - 1 && policyScene.t >= c.at(-1)[1] : policyScene.t >= policyScene.m.end_s) policyScene.restart();
       policyScene.playing = !policyScene.playing; syncPlay(root);
     });
     root.querySelector("[data-ft-restart]")?.addEventListener("click", () => { if (policyScene) { policyScene.restart(); policyScene.playing = true; syncPlay(root); } });
@@ -544,8 +697,57 @@ const FinalTalk = (() => {
     }));
   }
 
+  // Printable copy of the whole deck: one 16:9 sheet per slide, maps frozen at a fixed recorded
+  // moment, charts on their default tabs. The caller makes the container visible, then prints.
+  const STILL = { cover: ["S3", 9000], questions: ["S4-T", 15000], problem: ["S2", 7900] };
+  async function printSheets(container, event) {
+    await load(); await loadRows();
+    const saved = { ...tabState };
+    for (const k of Object.keys(tabState)) delete tabState[k];
+    const pad = (n) => String(n).padStart(2, "0");
+    container.innerHTML = SLIDES.map((key, i) => `<section class="deck ft-deck ft-sheet"><div class="deck-head"><span class="wordmark">USV·PAC</span><span class="deck-section">${esc(L("section." + key))}</span><span class="deck-count mono">${pad(i + 1)} / ${pad(SLIDES.length)}</span></div><div class="deck-body${key === "cover" || key === "questions" ? " ft-full" : ""}" data-ft-sheet="${key}">${RENDER[key](event)}</div></section>`).join("");
+    for (const body of container.querySelectorAll("[data-ft-sheet]")) {
+      const key = body.dataset.ftSheet;
+      for (const canvas of body.querySelectorAll("[data-ft-scene]")) {
+        const id = canvas.dataset.ftScene, h = body.querySelector(`[data-ft-hud="${id}"]`);
+        const fit = id === "cover" || id === "questions" ? { fit: "cover", trail: 420, boatScale: 1.2 } : { trail: 300 };
+        const [policy, t] = STILL[id] || ["S4-T", data.missions["S4-T"].end_s];
+        const scene = addScene(new Scene(canvas, policy, { ...fit, autoplay: false, loop: false, onTick: id === "policy" || id === "problem" ? hud(h, id === "policy") : null }));
+        scene.seek(t); scene.draw();
+      }
+      if (key === "strategies") body.querySelectorAll("[data-ft-policy]").forEach((b) => b.classList.toggle("active", b.dataset.ftPolicy === "S4-T"));
+      if (key === "strategies") for (const p of POLICIES) { const o = body.querySelector(`[data-ft-outcome="${p}"]`); if (o) o.innerHTML = outcome(p); }
+      if (key === "results1" || key === "results2") {
+        const e = body.querySelector('[data-ft-chart="e"]');
+        if (e) e.innerHTML = energyPane(tabState.e);
+        fillCharts(body);
+      }
+    }
+    for (const k of Object.keys(tabState)) delete tabState[k];
+    Object.assign(tabState, saved);
+  }
+
+  // Arrow keys on the strategies slide move through the strategies first; at either end the
+  // deck moves on to the neighbouring slide (the caller does that when this returns false).
+  function stepPolicy(root, dir) {
+    const buttons = [...root.querySelectorAll("[data-ft-policy]")];
+    if (!buttons.length) return false;
+    const next = buttons.findIndex((b) => b.classList.contains("active")) + dir;
+    if (next < 0 || next >= buttons.length) return false;
+    buttons[next].click();
+    return true;
+  }
+  // Coming back from the next slide, start from the last strategy.
+  function lastPolicy(root) {
+    const buttons = [...root.querySelectorAll("[data-ft-policy]")];
+    buttons.forEach((b, i) => { const on = i === buttons.length - 1; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); });
+  }
+
   return {
     slides: SLIDES,
+    stepPolicy,
+    lastPolicy,
+    printSheets,
     render(key, event) { return RENDER[key](event); },
     mount,
     section: (key) => L("section." + key),

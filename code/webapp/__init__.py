@@ -12,5 +12,6 @@ REVIEW_ASSETS = {
     for lang in ("en", "it")
 } | {
     # Final presentation: deck code, text and the replay exported by export_final_talk.py.
-    f"final-talk/{name}" for name in ("deck.js", "deck.css", "strings.js", "narrows.json", "narrows-map.png")
+    f"final-talk/{name}" for name in ("deck.js", "deck.css", "strings.js", "narrows.json", "narrows-map.png",
+                                            "II2202-final-presentation-en.pdf", "II2202-final-presentation-it.pdf")
 }
