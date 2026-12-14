@@ -1413,7 +1413,7 @@ const SCHEDULE = [
   { id: "final", from: "2026-11-26", to: null, lead: "both", status: "todo", deck: "final", versionDate: "2026-10-27" },
   { from: "2026-11-26", to: "2026-11-26", deck: "seminar" },
   { from: "2026-12-04", to: "2026-12-04", deck: "december" },
-  { from: "2026-12-11", to: "2026-12-11", deck: "tutor-final" },
+  { from: "2026-12-15", to: "2026-12-15", deck: "tutor-final" },
   { from: "2026-12-11", to: "2026-12-11", deck: "rehearsal" },
   { from: "2026-12-15", to: "2026-12-15", deck: "final-seminar" },
 ];

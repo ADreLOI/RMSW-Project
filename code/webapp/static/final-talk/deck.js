@@ -1,5 +1,5 @@
 "use strict";
-// Final presentation (tutor meeting 11 Dec 2026 and final seminar).
+// Final presentation (final seminar, 15 Dec 2026).
 // Text and numbers come from the final report (75-date coastal campaign); the
 // animated boats replay recorded positions exported by
 // code/simulator/scripts/export_final_talk.py. Nothing here simulates a mission.
