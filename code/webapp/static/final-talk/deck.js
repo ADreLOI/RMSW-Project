@@ -1,5 +1,5 @@
 "use strict";
-// Final presentation (tutor meeting 11 Dec 2026 and final seminar).
+// Final presentation (15 Dec 2026).
 // Text and numbers come from the final report (75-date coastal campaign); the
 // animated boats replay recorded positions exported by
 // code/simulator/scripts/export_final_talk.py. Nothing here simulates a mission.
@@ -697,34 +697,247 @@ const FinalTalk = (() => {
     }));
   }
 
-  // Printable copy of the whole deck: one 16:9 sheet per slide, maps frozen at a fixed recorded
-  // moment, charts on their default tabs. The caller makes the container visible, then prints.
+  // Only the PDF exporter requests the appendix. Keep the talk and its slide numbers intact.
   const STILL = { cover: ["S3", 9000], questions: ["S4-T", 15000], problem: ["S2", 7900] };
-  async function printSheets(container, event) {
-    await load(); await loadRows();
-    const saved = { ...tabState };
-    for (const k of Object.keys(tabState)) delete tabState[k];
-    const pad = (n) => String(n).padStart(2, "0");
-    container.innerHTML = SLIDES.map((key, i) => `<section class="deck ft-deck ft-sheet"><div class="deck-head"><span class="wordmark">USV·PAC</span><span class="deck-section">${esc(L("section." + key))}</span><span class="deck-count mono">${pad(i + 1)} / ${pad(SLIDES.length)}</span></div><div class="deck-body${key === "cover" || key === "questions" ? " ft-full" : ""}" data-ft-sheet="${key}">${RENDER[key](event)}</div></section>`).join("");
-    for (const body of container.querySelectorAll("[data-ft-sheet]")) {
-      const key = body.dataset.ftSheet;
-      for (const canvas of body.querySelectorAll("[data-ft-scene]")) {
-        const id = canvas.dataset.ftScene, h = body.querySelector(`[data-ft-hud="${id}"]`);
-        const fit = id === "cover" || id === "questions" ? { fit: "cover", trail: 420, boatScale: 1.2 } : { trail: 300 };
-        const [policy, t] = STILL[id] || ["S4-T", data.missions["S4-T"].end_s];
-        const scene = addScene(new Scene(canvas, policy, { ...fit, autoplay: false, loop: false, onTick: id === "policy" || id === "problem" ? hud(h, id === "policy") : null }));
-        scene.seek(t); scene.draw();
-      }
-      if (key === "strategies") body.querySelectorAll("[data-ft-policy]").forEach((b) => b.classList.toggle("active", b.dataset.ftPolicy === "S4-T"));
-      if (key === "strategies") for (const p of POLICIES) { const o = body.querySelector(`[data-ft-outcome="${p}"]`); if (o) o.innerHTML = outcome(p); }
-      if (key === "results1" || key === "results2") {
-        const e = body.querySelector('[data-ft-chart="e"]');
-        if (e) e.innerHTML = energyPane(tabState.e);
-        fillCharts(body);
+  function printPlan(appendix) {
+    const defaults = {
+      strategies: { policy: "S4-T" },
+      results1: { r1: "curve", r1s: 0, r3: "scatter" },
+      results2: { r2: "curve", e: "wh" },
+    };
+    const pages = SLIDES.map((key) => ({ key, ...defaults[key] }));
+    if (!appendix) return pages;
+    for (const policy of POLICIES) {
+      if (policy !== defaults.strategies.policy) pages.push({ key: "strategies", policy });
+    }
+    // RQ1 offers three scenarios. RQ3 offers four, in a different order.
+    for (const [r1s, [site, prof]] of SCEN.slice(0, 3).entries()) {
+      const r3s = WARN.findIndex((w) => w.site === site && w.prof === prof);
+      for (const r1 of ["curve", "paired", "numbers"]) {
+        if (r1s === 0 && r1 === "curve") continue;
+        pages.push({ key: "results1", r1, r1s, r3: "rates", r3s });
       }
     }
-    for (const k of Object.keys(tabState)) delete tabState[k];
-    Object.assign(tabState, saved);
+    // Retain the labelled Rainsford 2.4 GHz panel alongside the last warning table.
+    pages.push({ key: "results1", r1: "numbers", r1s: 2, r3: "rates", r3s: 1 });
+    pages.push({ key: "results2", r2: "table", e: "split" }, { key: "results2", r2: "memory", e: "wh" });
+    return pages;
+  }
+
+  // Measure the real, translated controls. Links use sheet-relative fractions, independent of DPI.
+  function printIndex(container, pages) {
+    const sheets = [...container.querySelectorAll(".ft-sheet")];
+    const index = sheets.map((sheet, i) => {
+      const page = pages[i], box = sheet.getBoundingClientRect(), links = [];
+      for (const b of sheet.querySelectorAll("[data-ft-policy], [data-ft-tab], [data-ft-scen], [data-ft-back]")) {
+        const r = b.getBoundingClientRect();
+        if (!r.width || !r.height || b.classList.contains("active")) continue;
+        const d = b.dataset;
+        const group = d.ftTab || d.ftScen || (d.ftPolicy ? "policy" : "back");
+        const value = d.ftKey ?? d.ftPolicy ?? Number(d.ftI);
+        const matches = (p) => p.key === page.key && (group === "back" || p[group] === value);
+        // Keep the selected chart when switching scenarios, or the scenario when switching charts.
+        const keep = { r1: "r1s", r1s: "r1", r3s: "r1" }[group];
+        let target = pages.findIndex((p) => matches(p) && (!keep || p[keep] === page[keep])
+          && (value !== "rates" || p.r1 === "numbers"));
+        if (target < 0) target = pages.findIndex(matches);
+        if (target < 0) throw Error(`Missing PDF destination: ${group} ${value}`);
+        links.push({ target: target + 1, rect: [(r.left - box.left) / box.width, (box.bottom - r.bottom) / box.height,
+          (r.right - box.left) / box.width, (box.bottom - r.top) / box.height] });
+      }
+      return { ...page, links };
+    });
+    return index;
+  }
+
+  function appendIndex(container, index) {
+    const manifest = document.createElement("script");
+    manifest.type = "application/json";
+    manifest.id = "ft-pdf-index";
+    manifest.textContent = JSON.stringify(index);
+    container.append(manifest);
+  }
+
+  async function printSheets(container, event, download = false) {
+    await load(); await loadRows();
+    const params = new URLSearchParams(location.search);
+    const appendix = download || params.get("appendix") === "1", selected = download ? 0 : Number(params.get("sheet"));
+    const pages = printPlan(appendix);
+    const saved = { ...tabState };
+    const pad = (n) => String(n).padStart(2, "0");
+    container.replaceChildren();
+    try {
+      for (const [i, page] of pages.entries()) {
+        const sheet = document.createElement("section");
+        sheet.className = "deck ft-deck ft-sheet";
+        container.append(sheet);
+        // Keep sheet numbering for the existing ?sheet=N capture hook.
+        if (selected && i + 1 !== selected) continue;
+        for (const k of Object.keys(tabState)) delete tabState[k];
+        const extra = i >= SLIDES.length, { key } = page;
+        if (key === "results1" || key === "results2") Object.assign(tabState, page);
+        const back = SLIDES.indexOf(key) + 1;
+        const label = extra ? `<span class="wordmark" data-ft-back>← Slide ${back}</span>` : '<span class="wordmark">USV·PAC</span>';
+        const count = extra ? `A${pad(i + 1 - SLIDES.length)} / A${pad(pages.length - SLIDES.length)}` : `${pad(i + 1)} / ${pad(SLIDES.length)}`;
+        sheet.innerHTML = `<div class="deck-head">${label}<span class="deck-section">${esc(L("section." + key))}</span><span class="deck-count mono">${count}</span></div><div class="deck-body${key === "cover" || key === "questions" ? " ft-full" : ""}" data-ft-sheet="${key}">${RENDER[key](event)}</div>`;
+        renderPrintBody(sheet.querySelector("[data-ft-sheet]"), page);
+      }
+    } finally {
+      for (const k of Object.keys(tabState)) delete tabState[k];
+      Object.assign(tabState, saved);
+    }
+    if (appendix && !selected) {
+      await document.fonts.ready;
+      const index = printIndex(container, pages);
+      if (download) return index;
+      appendIndex(container, index);
+    }
+  }
+
+  function renderPrintBody(body, { key, policy: chosen }) {
+    for (const canvas of body.querySelectorAll("[data-ft-scene]")) {
+      const id = canvas.dataset.ftScene, h = body.querySelector(`[data-ft-hud="${id}"]`);
+      const fit = id === "cover" || id === "questions" ? { fit: "cover", trail: 420, boatScale: 1.2 } : { trail: 300 };
+      const [policy, t] = STILL[id] || [chosen, data.missions[chosen].end_s];
+      const scene = addScene(new Scene(canvas, policy, { ...fit, autoplay: false, loop: false, onTick: id === "policy" || id === "problem" ? hud(h, id === "policy") : null }));
+      scene.seek(t); scene.draw();
+    }
+    if (key === "strategies") {
+      body.querySelector(".ft-h").textContent = I18N.lang === "it" ? "Sei strategie, un allocatore" : "Six strategies, one allocator";
+      body.querySelectorAll("[data-ft-policy]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.ftPolicy === chosen);
+        b.setAttribute("aria-pressed", String(b.dataset.ftPolicy === chosen));
+      });
+      for (const p of POLICIES) {
+        const o = body.querySelector(`[data-ft-outcome="${p}"]`);
+        if (o) o.innerHTML = outcome(p);
+      }
+    }
+    if (key === "results1" || key === "results2") fillCharts(body);
+  }
+
+  // Capture the screen layout in the browser. SVG images cannot load external resources,
+  // so embed the local fonts, maps and frozen replay canvases before rasterising each page.
+  async function assetUrl(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw Error(`PDF asset ${url}: ${response.status}`);
+    const blob = await response.blob();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function sheetStyles() {
+    const rules = [];
+    for (const sheet of document.styleSheets) {
+      if (!sheet.href || new URL(sheet.href).origin !== location.origin) continue;
+      for (const rule of sheet.cssRules) {
+        if (rule instanceof CSSMediaRule) continue;
+        const css = rule.cssText;
+        const src = rule instanceof CSSFontFaceRule && css.match(/url\(["']?([^"')]+)["']?\)/);
+        rules.push(src ? assetUrl(new URL(src[1], sheet.href)).then((url) => css.replace(src[0], `url("${url}")`)) : css);
+      }
+    }
+    const style = document.createElement("style");
+    // SVG documents do not inherit the surrounding dashboard's body font.
+    style.textContent = (await Promise.all(rules)).join("\n") +
+      "\n.ft-sheet { margin:0; font-family:var(--font-sans); line-height:1.5; font-feature-settings:'cv11','ss01'; }";
+    return new XMLSerializer().serializeToString(style);
+  }
+
+  async function sheetMarkup(sheet) {
+    const copy = sheet.cloneNode(true);
+    const maps = sheet.querySelectorAll("canvas");
+    copy.querySelectorAll("canvas").forEach((el, i) => {
+      const img = document.createElement("img");
+      img.src = maps[i].toDataURL();
+      img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
+      el.replaceWith(img);
+    });
+    await Promise.all([...copy.querySelectorAll("img")].map(async (img) => {
+      if (!img.src.startsWith("data:")) img.src = await assetUrl(img.src);
+    }));
+    return new XMLSerializer().serializeToString(copy);
+  }
+
+  // Share the embedded fonts across a few pages at a time. Only one page-sized
+  // canvas is needed and the SVG's height stays below common browser texture limits.
+  async function sheetStrip(sheets, styles) {
+    const height = 648 * sheets.length;
+    const html = (await Promise.all(sheets.map(sheetMarkup))).join("");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="${height * 2}" viewBox="0 0 1152 ${height}" style="width:2304px;height:${height * 2}px;stroke:none;fill:black">
+      <foreignObject width="1152" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml">${styles}${html}</div></foreignObject></svg>`;
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    await img.decode();
+    return img;
+  }
+
+  function sheetJpeg(img, row, canvas) {
+    const { width, height } = canvas;
+    canvas.getContext("2d").drawImage(img, 0, row * height, width, height, 0, 0, width, height);
+    return new Promise((resolve, reject) => canvas.toBlob((blob) =>
+      blob ? resolve(blob) : reject(Error("JPEG encoding failed")), "image/jpeg", 0.92));
+  }
+
+  // The PDF contains one JPEG and one drawing command per page, plus internal links.
+  // Record byte offsets as we append the binary streams so no server or CDN is needed.
+  function linkedPdf(images, index) {
+    const chunks = [], offsets = [0];
+    let length = 0;
+    function write(value) {
+      const chunk = typeof value === "string" ? new TextEncoder().encode(value) : value;
+      chunks.push(chunk);
+      length += chunk.size ?? chunk.byteLength;
+    }
+    function object(id, ...parts) {
+      offsets[id] = length;
+      write(`${id} 0 obj\n`);
+      parts.forEach(write);
+      write("\nendobj\n");
+    }
+    const pageRef = (i) => `${3 + 3 * i} 0 R`;
+    write("%PDF-1.4\n%âãÏÓ\n");
+    object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    object(2, `<< /Type /Pages /Count ${images.length} /Kids [${images.map((_, i) => pageRef(i)).join(" ")}] >>`);
+    images.forEach((image, i) => {
+      const id = 3 + 3 * i;
+      const links = index[i].links.map(({ target, rect }) => {
+        const box = rect.map((v, j) => (v * (j % 2 ? 486 : 864)).toFixed(2)).join(" ");
+        return `<< /Type /Annot /Subtype /Link /Rect [${box}] /Border [0 0 0] /Dest [${pageRef(target - 1)} /Fit] >>`;
+      });
+      object(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 864 486] /Resources << /XObject << /S ${id + 1} 0 R >> >> /Contents ${id + 2} 0 R /Annots [${links.join(" ")}] >>`);
+      object(id + 1, `<< /Type /XObject /Subtype /Image /Width 2304 /Height 1296 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.size} >>\nstream\n`, image, "\nendstream");
+      const draw = "q 864 0 0 486 0 0 cm /S Do Q";
+      object(id + 2, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+    });
+    const start = length;
+    write(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
+    for (const offset of offsets.slice(1)) write(`${String(offset).padStart(10, "0")} 00000 n \n`);
+    write(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`);
+    return new Blob(chunks, { type: "application/pdf" });
+  }
+
+  async function downloadPdf(container, event, progress) {
+    const [index, styles] = await Promise.all([printSheets(container, event, true), sheetStyles()]);
+    const canvas = document.createElement("canvas"), images = [];
+    canvas.width = 2304;
+    canvas.height = 1296;
+    const sheets = [...container.querySelectorAll(".ft-sheet")];
+    const batch = 5;
+    progress(0, sheets.length);
+    for (let i = 0; i < sheets.length; i += batch) {
+      const group = sheets.slice(i, i + batch);
+      const strip = await sheetStrip(group, styles);
+      for (let j = 0; j < group.length; j++) {
+        images.push(await sheetJpeg(strip, j, canvas));
+        progress(images.length, sheets.length);
+      }
+    }
+    return linkedPdf(images, index);
   }
 
   // Arrow keys on the strategies slide move through the strategies first; at either end the
@@ -748,6 +961,7 @@ const FinalTalk = (() => {
     stepPolicy,
     lastPolicy,
     printSheets,
+    downloadPdf,
     render(key, event) { return RENDER[key](event); },
     mount,
     section: (key) => L("section." + key),

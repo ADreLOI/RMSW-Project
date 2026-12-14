@@ -1413,8 +1413,8 @@ const SCHEDULE = [
   { id: "final", from: "2026-11-26", to: null, lead: "both", status: "todo", deck: "final", versionDate: "2026-10-27" },
   { from: "2026-11-26", to: "2026-11-26", deck: "seminar" },
   { from: "2026-12-04", to: "2026-12-04", deck: "december" },
-  { from: "2026-12-11", to: "2026-12-11", deck: "tutor-final" },
   { from: "2026-12-11", to: "2026-12-11", deck: "rehearsal" },
+  { from: "2026-12-15", to: "2026-12-15", deck: "tutor-final" },
   { from: "2026-12-15", to: "2026-12-15", deck: "final-seminar" },
 ];
 const finalTalk = { section: "talk.section.", slides: ["cover", "problem", "background", "rules", "field", "surveys", "alerts", "conclusions"] };
@@ -2433,7 +2433,7 @@ $("fullscreen").addEventListener("click", () => {
   $("deck").requestFullscreen?.().catch(() => {});
 });
 $("exit-presentation").addEventListener("click", exitPresentationFocus);
-// Final deck: lay out every slide as a printed sheet, then open the print dialog ("Save as PDF").
+// Batch export hook used by export_final_deck_pdf.py.
 async function prepareDeckPrint() {
   const root = document.documentElement;
   root.dataset.deckPrint = "preparing";
@@ -2442,14 +2442,30 @@ async function prepareDeckPrint() {
   await new Promise((r) => setTimeout(r, 700));
   root.dataset.deckPrint = "ready";
 }
-$("deck-pdf").addEventListener("click", () => {
-  // The PDF is built ahead of time by code/webapp/scripts/export_final_deck_pdf.py (one screenshot
-  // per slide), so the download looks exactly like the slides on screen in every browser.
+$("deck-pdf").addEventListener("click", async ({ currentTarget: button }) => {
   const lang = document.documentElement.lang === "it" ? "it" : "en";
-  const link = Object.assign(document.createElement("a"), { href: `final-talk/II2202-final-presentation-${lang}.pdf`, download: `II2202-final-presentation-${lang}.pdf` });
-  document.body.append(link);
-  link.click();
-  link.remove();
+  const container = $("deck-print");
+  button.disabled = true;
+  button.textContent = "PDF…";
+  try {
+    document.documentElement.dataset.deckPrint = "preparing";
+    const event = SCHEDULE.find((e) => e.deck === "tutor-final");
+    const pdf = await FinalTalk.downloadPdf(container, event, (i, n) => { button.textContent = `PDF · ${i}/${n}`; });
+    const href = URL.createObjectURL(pdf);
+    const link = Object.assign(document.createElement("a"), { href, download: `II2202-final-presentation-${lang}.pdf` });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 60000);
+  } catch (error) {
+    console.error("Final presentation export failed", error);
+    toast(lang === "it" ? "Impossibile creare il PDF. Ricarica la pagina e riprova." : "PDF export failed. Reload the page and try again.", true);
+  } finally {
+    delete document.documentElement.dataset.deckPrint;
+    container.replaceChildren();
+    button.textContent = I18N.t("pres.pdf");
+    button.disabled = false;
+  }
 });
 // ?print=tutor-final lays the sheets out on load, for a headless browser's print-to-PDF.
 if (new URLSearchParams(location.search).get("print") === "tutor-final") {
