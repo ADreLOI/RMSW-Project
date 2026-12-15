@@ -1,0 +1,1 @@
+Mettere nel report la correlazione tra condizioni del mare e radio link, far vedere nelle simulazioni come le condizioni del mare hanno inficiato nel radio link (come per esempio in S2 con le maree etc) con un po' di dati.
